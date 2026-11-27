@@ -1,0 +1,405 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\TV}{\mathrm{TV}}
+\newcommand{\inner}[2]{\langle #1,#2\rangle}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+
+\title{KV-Gap: Sharp Worst-Case Bounds for Count-Biased\\ KV-Cache Merging}
+\author{Taimur Hasan}
+\date{Draft --- \today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study two ways to shrink the key--value (KV) cache in attention: eviction and
+merging.  For cumulative-attention eviction we give a worst-case construction
+in which the key with the \emph{lowest} observed attention becomes the next
+query's dominant key, so dropping it costs almost all of the attention mass.
+For merging we show that one scalar bias per merged slot, $\log|C_c|$, is exactly
+the mass correction: if every key in cluster $C_c$ is within radius $\rho$ of
+its representative and the query has norm at most $R$, the cluster-mass
+total-variation error is at most $\tanh(R\rho/2)$.  The bound is sharp, and the
+induced output-error bound is $2M\tanh(R\rho/2)+\rho_v$ after centering values.
+We also prove a zero-radius gap formula, an orthonormal eviction floor, and a
+covering-radius floor.  All results are formalized in Lean~4 with only the
+standard axioms.  A dependency-free reference implementation and a GPT-2 smoke
+replay show that the count bias is practically significant (2.6--2.8$\times$
+lower TV than no bias), that key-only merging is competitive with oracle
+eviction on output error, and that the global radius certificate is still too
+conservative: it falls back to exact attention on 100\% of the tested queries,
+and partial fallback still fetches 73--88\% of clusters.  The formal core is
+established; the runtime certificate is the open problem.
+\end{abstract}
+
+\section{Introduction}
+
+A decoder-only transformer stores a key and a value for every past token.  At
+generation step $t$ the attention output is
+\begin{equation}
+  o_t=\sum_{i\le t} p_i v_i,\qquad
+  p_i=\frac{\exp(\inner{q_t}{k_i})}{\sum_{j\le t}\exp(\inner{q_t}{k_j})}.
+\end{equation}
+The cache grows linearly in $t$.  Two families of training-free compression are
+common.  \emph{Eviction} keeps a subset $S$ of tokens and computes attention on
+$S$.  \emph{Merging} replaces a cluster $C_c$ by one representative
+$(\bar k_c,\bar v_c)$ and a count $|C_c|$.
+
+This paper asks what each family can guarantee.  The answers are adversarial:
+eviction can be fooled by a change of query direction, and merging without a
+count bias can lose almost all of the mass even when keys are exact duplicates.
+The constructive results are paired with a positive result: adding
+$\log|C_c|$ before the softmax turns the mass error into a bounded shape error.
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=1.4em]
+  \item A sharp $\tanh(R\rho/2)$ total-variation bound for log-biased merging
+        (Theorem~\ref{thm:merge}), with a centered output bound
+        (Theorem~\ref{thm:output}).
+  \item A cumulative-attention eviction trap (Theorem~\ref{thm:trap}) and an
+        exact zero-radius gap formula (Theorem~\ref{thm:gap}).
+  \item Orthonormal eviction and covering-radius floors
+        (Theorems~\ref{thm:floor} and~\ref{thm:cover}).
+  \item A Lean~4 formalization: 82 audited theorem declarations, no
+        \texttt{sorry}, no custom axioms; only \texttt{propext},
+        \texttt{Classical.choice}, and \texttt{Quot.sound}.
+  \item A reference implementation and a GPT-2 smoke replay that separate the
+        key-radius certificate from the value-radius bottleneck.
+\end{enumerate}
+
+\paragraph{Scope.}
+The formal results are worst-case statements over real-valued keys and queries.
+The measurements are a smoke test on GPT-2 (3 prompts, 210--225 tokens, 2 layers
+$\times$ 4 heads), not a full long-context evaluation.  We report the negative
+result---the deterministic global certificate is too loose---rather than hiding
+it behind a fallback rate.
+
+\section{Setup}
+
+Let $\iota$ be a finite nonempty index set.  For positive weights
+$w:\iota\to\R_{>0}$ define
+\begin{equation}
+  \mathrm{softmax}(w)_i=\frac{w_i}{\sum_j w_j},\qquad
+  \TV(p,q)=\frac12\sum_i|p_i-q_i|.
+\end{equation}
+For clusters $C_c$ with representative $\bar k_c$, count $m_c=|C_c|$, and
+assignment $a(i)=c$, define
+\begin{align}
+  w^{\mathrm{full}}_c(q)&=\sum_{i:a(i)=c}\exp(\inner{q}{k_i}),\\
+  w^{\mathrm{merged}}_c(q)&=\exp(\inner{q}{\bar k_c}+\log m_c).
+\end{align}
+The first is the exact cluster mass; the second is the merged weight with the
+count bias.  Without the bias the second is $\exp(\inner{q}{\bar k_c})$.
+
+\section{Formal results}
+
+\begin{lemma}[Softmax perturbation]\label{lem:softmax}
+Let $w,\hat w>0$ and $\delta\ge0$.  If
+$\exp(-\delta)\hat w_i\le w_i\le\exp(\delta)\hat w_i$ for all $i$, then
+\begin{equation}
+  \TV(\mathrm{softmax}(w),\mathrm{softmax}(\hat w))\le\tanh(\delta/2).
+\end{equation}
+\end{lemma}
+The proof tracks the ratio $r_i=w_i/\hat w_i$, whose weighted mean
+$a=\sum_i p_i r_i$ lies in $[e^{-\delta},e^{\delta}]$.  The positive-part mass
+is at most $(a-e^{-\delta})(e^{\delta}-a)/(e^{\delta}-e^{-\delta})$, and
+dividing by $a$ is maximized at $a=1$, giving $\tanh(\delta/2)$.  The bound is
+sharp: $w=(1,e^\delta)$, $\hat w=(e^\delta,1)$ achieves equality.
+
+\begin{theorem}[Log-biased merging]\label{thm:merge}
+Let $k_i,\bar k_c\in\R^d$, $a(i)=c$ be surjective, and
+$\norm{k_i-\bar k_{a(i)}}\le\rho$.  For every $q$ with $\norm q\le R$,
+\begin{equation}
+  \TV\!\left(\mathrm{softmax}(w^{\mathrm{full}}(q)),
+  \mathrm{softmax}(w^{\mathrm{merged}}(q))\right)\le\tanh(R\rho/2).
+\end{equation}
+\end{theorem}
+The proof uses $\abs{\inner{q}{k_i}-\inner{q}{\bar k_c}}\le R\rho$, so each
+cluster's exact-to-merged ratio lies in $[e^{-R\rho},e^{R\rho}]$, and applies
+Lemma~\ref{lem:softmax} with $\delta=R\rho$.  The count bias is what makes the
+ratio a pure shape error; without it, the ratio also carries the cluster-size
+mismatch.
+
+\begin{theorem}[Centered output bound]\label{thm:output}
+Assume the hypotheses of Theorem~\ref{thm:merge}, values $v_i,\bar v_c\in\R^d$,
+and a common center $v_0$ with $\norm{\bar v_c-v_0}\le M$ and
+$\norm{v_i-\bar v_{a(i)}}\le\rho_v$.  Then
+\begin{equation}
+  \norm{\sum_i p_i v_i-\sum_c q_c\bar v_c}
+  \le 2M\tanh(R\rho/2)+\rho_v,
+\end{equation}
+where $p=\mathrm{softmax}(w^{\mathrm{full}})$ and
+$q=\mathrm{softmax}(w^{\mathrm{merged}})$.
+\end{theorem}
+The original-value norm hypothesis is unnecessary.  Because both weight vectors
+sum to one, subtracting $v_0$ from all values leaves the difference unchanged;
+this is what makes the representative-only, centered certificate valid.
+
+\begin{theorem}[Eviction trap]\label{thm:trap}
+For every $B\ge2$, $d\ge2$, and $\varepsilon\in(0,1)$ there are unit-norm keys
+$k_0,\dots,k_B$, a prefix query $q_{\mathrm{pre}}$, a final query
+$q_{\mathrm{fin}}$, and unit-norm values such that key $0$ has strictly smaller
+prefix attention than every other key, yet
+\begin{equation}
+  p_0(q_{\mathrm{fin}})>1-\varepsilon,\qquad
+  \TV(p(q_{\mathrm{fin}}),\mathrm{unif}_{\{1,\dots,B\}})>1-\varepsilon,
+\end{equation}
+and the value-output error is $>2(1-\varepsilon)$.
+\end{theorem}
+The construction is $k_0=e_0$, $k_j=e_1$ for $j\ge1$, $q_{\mathrm{pre}}=-e_0$,
+$q_{\mathrm{fin}}=c e_0$ with $c=\log((1-\varepsilon)B/\varepsilon+1)$, and
+values $v_0=e_0$, $v_j=-e_0$.  Prefix attention ranks key $0$ last; the final
+query makes it dominate.  A cumulative-attention rule that keeps the top $B$
+prefix scores drops it.
+
+\begin{theorem}[Zero-radius gap]\label{thm:gap}
+Let $m\ge1$ and $\Delta\in\R$.  The TV between the exact weights
+$(m,e^\Delta)$ and the unbiased merged weights $(1,e^\Delta)$ is
+\begin{equation}
+  \frac{(m-1)e^\Delta}{(m+e^\Delta)(1+e^\Delta)}.
+\end{equation}
+At $\Delta=\log\sqrt m$ this equals $(\sqrt m-1)/(\sqrt m+1)$.  Adding the
+bias $\log m$ gives zero error.
+\end{theorem}
+For fixed $\Delta$ the gap tends to $e^\Delta/(1+e^\Delta)$ as $m\to\infty$;
+the worst case over $\Delta$ is the $\sqrt m$ formula, which tends to one.  The
+bias is exact at radius zero; at positive radius the residual is the shape error
+of Theorem~\ref{thm:merge}.
+
+\begin{theorem}[Orthonormal floors]\label{thm:floor}
+Let $k_0,\dots,k_B\in\R^d$ be orthonormal and let $S$ be a fixed retained set
+with $|S|\le B$.  For every $R>0$ there is an evicted key $i^\ast\notin S$ and a
+query $q=R k_{i^\ast}$ such that
+\begin{equation}
+  p_{i^\ast}(q)=\frac{e^R}{e^R+B}\le
+  \TV(p(q),\mathrm{unif}_S).
+\end{equation}
+\end{theorem}
+
+\begin{theorem}[Covering-radius floor]\label{thm:cover}
+For any assignment of $B+1$ orthonormal keys to $B$ representatives there are
+$i\ne j$ with $a(i)=a(j)$ and
+\begin{equation}
+  \max(\norm{k_i-\bar k_{a(i)}},\norm{k_j-\bar k_{a(j)}})\ge 1/\sqrt2.
+\end{equation}
+The midpoint $\tfrac12(k_i+k_j)$ attains $1/\sqrt2$ for both keys.
+\end{theorem}
+
+The floors are query-independent lower bounds.  An oracle that sees the query
+can choose a different retained set; the online problem is the one with a fixed
+or history-scored set.  This distinction is important when comparing against
+oracle eviction in the measurements.
+
+\section{Reference implementation and synthetic benchmark}
+
+\texttt{experiments/certified\_kv.py} implements the bounds.  Clusters store
+their count, key radius, and value radius; the merged logit is
+$\inner{q}{\bar k_c}+\log m_c$; \texttt{answer} falls back to exact attention
+when the certificate exceeds the target; \texttt{answer\_partial} fetches the
+largest-radius clusters first.  The cache keeps the full cold KV for fallback,
+so the reference implementation measures error and fetch fraction, not memory
+saving.
+
+Table~\ref{tab:synthetic} is the fixed-seed synthetic run.  The count bias is
+the dominant correction when cluster sizes are unequal; it cancels when all
+clusters have the same size.  The global certificate is 20--50$\times$ looser
+than the realized error on clustered keys.  The value term dominates the output
+bound: mean-merged values give an 8.3 bound on clustered keys versus 0.27
+actual, while exact values reduce the actual error to 0.019 and the bound to
+3.3.  Partial fallback helps when a few clusters are bad (orthonormal fetches
+8\% and becomes exact) but not when every cluster is similarly loose (clustered
+fetches 100\%).
+
+\begin{table}[t]
+\centering\small
+\caption{Synthetic benchmark (fixed seed).  \texttt{evict\_tv} is token-level;
+\texttt{bias\_tv}/\texttt{nobias\_tv} are cluster-level, so compare output
+errors across methods rather than the TV columns.}
+\label{tab:synthetic}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Scenario & Slots & $\rho$ & No-bias & Bias & Evict & Bias & Exact & Fallback\\
+\midrule
+clustered & 16 & 0.777 & 0.1375 & \textbf{0.0157} & 1.2816 & 0.2663 & \textbf{0.0192} & 1.00\\
+duplicates & 8 & 0 & $\sim0$ & $\sim0$ & 1.2746 & 0 & 0 & 0\\
+duplicate gap & 2 & 0 & 0.1679 & \textbf{0} & 1.7883 & 0 & 0 & 0\\
+orthonormal & 12 & 0.986 & 0.7267 & \textbf{0.0945} & 2.5879 & 1.0997 & \textbf{0.3521} & 1.00\\
+eviction trap & 2 & 0 & 0.0925 & \textbf{0} & 1.8012 & 0 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{GPT-2 smoke replay}
+
+\texttt{experiments/collect\_attention.py} collects per-head queries, keys,
+values, and attention from GPT-2-style models.  GPT-2 has no RoPE, so its
+\texttt{c\_attn} projection exposes the exact q/k/v used by attention.
+\texttt{experiments/replay\_metrics.py} rebuilds the cache from the visible
+prefix at each saved query and compares cumulative-attention eviction, an
+observation-window proxy, oracle eviction, merging with/without the bias,
+key-only merging with exact values, and certified/partial fallback.
+
+The committed run uses 3 prompts of 210--225 tokens, 2 layers $\times$ 4 heads,
+8 queries per head, GPT-2 on CPU.  It is not the full 50-prompt $\times$
+512--2048-token evaluation.  Means are over 192 records per method per budget;
+the JSON contains 95\% bootstrap CIs.
+
+\begin{table}[t]
+\centering\small
+\caption{GPT-2 smoke replay.  TV CIs are 95\% bootstrap intervals.  Oracle
+eviction uses the current query's attention row and is not an online method.}
+\label{tab:smoke}
+\begin{tabular}{lrr}
+\toprule
+Budget 15\% & TV & Output error\\
+\midrule
+Cumulative eviction & 0.5514 [0.508, 0.592] & 0.7749 [0.698, 0.853]\\
+Window eviction & 0.4576 [0.417, 0.502] & 0.6302 [0.567, 0.700]\\
+Oracle eviction & 0.2076 [0.178, 0.238] & 0.2630 [0.219, 0.307]\\
+Merge, no bias & 0.3499 [0.317, 0.381] & 0.8214 [0.747, 0.904]\\
+Merge, $\log|C|$ & \textbf{0.1317 [0.106, 0.160]} & 0.5664 [0.502, 0.638]\\
+Merge, $\log|C|$, exact values & 0.1317 [0.107, 0.163] & \textbf{0.2400 [0.199, 0.284]}\\
+\midrule
+Budget 25\% & TV & Output error\\
+\midrule
+Cumulative eviction & 0.4641 [0.422, 0.508] & 0.6031 [0.522, 0.681]\\
+Window eviction & 0.3720 [0.332, 0.412] & 0.4712 [0.411, 0.535]\\
+Oracle eviction & 0.1333 [0.113, 0.155] & 0.1458 [0.117, 0.176]\\
+Merge, no bias & 0.3405 [0.309, 0.373] & 0.7681 [0.688, 0.852]\\
+Merge, $\log|C|$ & \textbf{0.1209 [0.099, 0.146]} & 0.4348 [0.371, 0.499]\\
+Merge, $\log|C|$, exact values & 0.1209 [0.098, 0.145] & \textbf{0.2391 [0.197, 0.280]}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Measured $\rho$ is large on GPT-2 keys (6.26 at 15\%, 5.54 at 25\%), with mean
+effective query norm $R=1.31$.  The global certificate therefore has TV bound
+0.97/0.96 and falls back 100\% at targets 0.1, 0.2, and 0.5.  Partial fallback
+reduces the fetched cluster fraction to 0.87--0.88 (15\%) and 0.73--0.76
+(25\%), with realized TV/error near zero; it does not reach the useful
+$<50\%$ fetch regime.  No certificate violations were observed on the certified
+or biased-merge paths across 4,608 records.  The no-bias path violates the
+biased certificate 16/192 times per budget, as expected.
+
+The smoke result supports two claims and refutes a third: the count bias is
+practically significant (2.6--2.8$\times$ lower TV than no bias); key-only
+merging is competitive with oracle eviction on output error at 15\% and worse
+at 25\%; the global certificate is not usable at these budgets.  The value
+bottleneck is the main reason mean-value merging loses to eviction: eviction
+keeps values exact, while mean merging replaces a cluster by its centroid.
+
+\section{Related work}
+
+H2O~\cite{h2o} keeps heavy hitters by cumulative attention;
+SnapKV~\cite{snapkv} scores with an observation window;
+StreamingLLM~\cite{streamingllm} keeps sinks and a recent window;
+TOVA~\cite{tova} keeps top attention states; PyramidKV~\cite{pyramidkv}
+allocates budgets across layers; Compactor~\cite{compactor} uses approximate
+leverage scores.  These are empirical methods without a worst-case query
+guarantee.  KVMerger~\cite{kvmerger} merges similar keys; KeepKV~\cite{keepkv}
+records merge counts and adjusts weights (the closest count correction);
+SelKV~\cite{selkv} applies an attention-ratio logit bias; CORE~\cite{core}
+factorizes eviction error and uses mass-preserving writes with a four-term
+certificate.  Error Certificates~\cite{errorcert} shows that deterministic
+eviction cannot consistently self-certify its own error and proposes randomized
+design; VerKV~\cite{verkv} uses pivotal tokens and a token-level sketch with
+$(\varepsilon,\delta)$ attention guarantees and fetch-on-failure;
+VeriCache~\cite{vericache} drafts with compressed KV and verifies against the
+full cache.  Behavior-Preserving~\cite{behaviorpreserving} scores evictions by
+KL to the full-cache next-token distribution.
+
+The count/mass correction itself is not new.  The distinct part of this work is
+the machine-checked sharp $\tanh(R\rho/2)$ bound, the adversarial eviction and
+orthogonal floors, and the measurement separating the key-radius certificate
+from the value-radius bottleneck.  A full close reading and baseline comparison
+are future work; see \texttt{paper/related\_work.md}.
+
+\section{Limitations}
+
+\begin{itemize}[leftmargin=1.4em]
+  \item The formal results are worst-case over real-valued keys and queries.
+        Real attention has structure that the bound ignores, which is why the
+        certificate is loose on tight clusters.
+  \item The measurements are a GPT-2 smoke test: 3 prompts, 210--225 tokens,
+        2 layers $\times$ 4 heads.  They are not a long-context or multi-model
+        evaluation, and they do not include retrieval accuracy.
+  \item The reference implementation stores the full cold KV for fallback, so
+        it does not measure a memory saving.  A real system must account for
+        the cold-storage/bandwidth cost of partial fallback.
+  \item The certificate is deterministic and worst-case.  Error
+        Certificates~\cite{errorcert} suggests that a deterministic certificate
+        computable from retained summaries cannot estimate the realized error;
+        a sketch or randomized design may be needed for a useful fetch rate.
+  \item The log-count bias is a mass correction, not a shape correction.  At
+        positive radius, the residual is the $\tanh(R\rho/2)$ shape error; at
+        large $\rho$ it is not small.
+\end{itemize}
+
+\section{Conclusion}
+
+Count-biased merging has a clean worst-case theory: the bias removes the mass
+error, and the remaining error is a sharp function of the product of query norm
+and cluster radius.  The same theory shows why eviction can fail and why
+fixed-budget guarantees are hard.  The practical bottleneck is not the bias but
+the certificate: on real GPT-2 keys the global radius bound is too loose, and
+even partial fallback fetches most clusters.  The next step is a tighter
+certificate and a full long-context replay, not more formalization.
+
+\appendix
+\section{Theorem-to-Lean map}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{ll}
+\toprule
+Result & Lean declaration\\
+\midrule
+Lemma~\ref{lem:softmax} & \texttt{KvGap.softmax\_tvDist\_le\_tanh}\\
+Sharpness & \texttt{KvGap.softmax\_tvDist\_tanh\_sharp}\\
+Theorem~\ref{thm:merge} & \texttt{KvGap.kv\_log\_biased\_merging\_tv\_bound}\\
+Theorem~\ref{thm:output} & \texttt{KvGap.kv\_log\_biased\_merging\_output\_bound\_centered}\\
+Theorem~\ref{thm:trap} & \texttt{KvGap.heavy\_hitter\_eviction\_trap}\\
+Theorem~\ref{thm:gap} & \texttt{KvGap.naive\_merging\_zero\_radius\_gap}\\
+$\sqrt m$ worst case & \texttt{KvGap.naive\_merging\_zero\_radius\_gap\_sqrt}\\
+Bias fix at $\rho=0$ & \texttt{KvGap.naive\_merging\_bias\_fixes\_gap}\\
+Theorem~\ref{thm:floor} & \texttt{KvGap.orthogonal\_eviction\_floor}\\
+Theorem~\ref{thm:cover} & \texttt{KvGap.orthogonal\_covering\_radius\_floor}\\
+Covering sharpness & \texttt{KvGap.orthogonal\_covering\_radius\_sharp}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The audit command \texttt{lake env lean checks/AuditAxioms.lean} reports 82
+theorem declarations and only the standard axioms.  The development uses no
+\texttt{sorry}, \texttt{admit}, custom \texttt{axiom}, or
+\texttt{native\_decide}.
+
+\section{Sharpness construction}
+
+For Theorem~\ref{thm:merge}, take two clusters of equal size, a unit direction
+$u$, and $q=R u$.  Put every key in cluster $0$ at $\bar k_0+\rho u$ and every
+key in cluster $1$ at $\bar k_1-\rho u$.  Choose the representatives so that
+$\inner{q}{\bar k_0}=-R\rho/2$ and $\inner{q}{\bar k_1}=R\rho/2$.  Then
+\begin{equation}
+  w^{\mathrm{full}}=(2e^{R\rho/2},2e^{-R\rho/2}),\qquad
+  w^{\mathrm{merged}}=(2e^{-R\rho/2},2e^{R\rho/2}),
+\end{equation}
+which is the sharpness witness up to a common factor.  The TV is
+$\tanh(R\rho/2)$.  This construction is described here but is not itself a Lean
+theorem; the formal sharpness result is the abstract softmax lemma.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}
