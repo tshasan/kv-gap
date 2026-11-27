@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kv-gap: eviction, merging, and the count bias</title>
+<style>
+  :root {
+    --ink: #1d2433;
+    --muted: #5b667a;
+    --line: #d9dee8;
+    --bg: #f7f8fb;
+    --card: #ffffff;
+    --exact: #2f6feb;
+    --method: #e07a2f;
+    --bad: #c23b3b;
+    --good: #2e8b57;
+    --rep: #6b4fa0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    font: 15px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    color: var(--ink); background: var(--bg);
+  }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  h2 { font-size: 1rem; margin: 0 0 8px; }
+  p { margin: 0 0 10px; color: var(--muted); }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: minmax(320px, 1.25fr) minmax(300px, 1fr); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  canvas { width: 100%; display: block; border-radius: 8px; touch-action: none; }
+  .controls { display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: 74px 1fr 56px; gap: 8px; align-items: center; }
+  .row label { color: var(--muted); font-size: .9rem; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; }
+  .modes { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    font: inherit; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+  }
+  button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .readout { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 10px; }
+  .readout div { background: #f4f6fa; border-radius: 8px; padding: 8px 10px; }
+  .readout span { display: block; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+  .readout strong { font-variant-numeric: tabular-nums; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: .85rem; margin-top: 8px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+  .note { font-size: .85rem; color: var(--muted); margin-top: 8px; }
+  code { font-size: .9em; }
+  @media (max-width: 840px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>kv-gap</h1>
+  <p>Eviction scores the past; merging rewrites it. Drag the query, change the query norm
+     <code>R</code>, the cluster radius <code>ρ</code>, or the number of slots. The right panel
+     compares the realized total-variation error with the bound <code>tanh(Rρ/2)</code>.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Key space</h2>
+      <canvas id="keys" width="720" height="560"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--exact)"></i>key (exact)</span>
+        <span><i class="dot" style="background:var(--bad)"></i>evicted key</span>
+        <span><i class="dot" style="background:var(--rep)"></i>representative</span>
+        <span><i class="dot" style="background:var(--method)"></i>query</span>
+        <span><i class="dot" style="background:var(--muted)"></i>prefix query</span>
+      </div>
+      <p class="note">Reps are fixed; keys sit at distance <code>ρ</code> around their rep.
+         The exact attention uses the actual key vectors, so the shaded disks are a valid
+         certificate radius. The eviction mode drops the <code>B</code> lowest prefix-attention
+         keys.</p>
+    </div>
+
+    <div class="card controls">
+      <h2>Controls</h2>
+      <div class="modes" id="modes">
+        <button data-mode="evict">Eviction (H2O)</button>
+        <button data-mode="nobias">Merging (no bias)</button>
+        <button data-mode="bias">Merging (+log |C|)</button>
+      </div>
+      <div class="row">
+        <label for="R">R</label>
+        <input id="R" type="range" min="0" max="5" step="0.05" value="2.2">
+        <output id="Rout">2.20</output>
+      </div>
+      <div class="row">
+        <label for="rho">ρ</label>
+        <input id="rho" type="range" min="0" max="0.5" step="0.005" value="0.16">
+        <output id="rhoout">0.160</output>
+      </div>
+      <div class="row">
+        <label for="B">slots</label>
+        <input id="B" type="range" min="1" max="6" step="1" value="4">
+        <output id="Bout">4</output>
+      </div>
+      <div class="row">
+        <label for="prefix">prefix</label>
+        <input id="prefix" type="range" min="0" max="6.283" step="0.01" value="3.4">
+        <output id="prefixout">3.40</output>
+      </div>
+      <div class="readout">
+        <div><span>realized TV</span><strong id="tv">–</strong></div>
+        <div><span>certified bound</span><strong id="bound">–</strong></div>
+        <div><span>R · ρ</span><strong id="Rrho">–</strong></div>
+        <div><span>keys / slots</span><strong id="counts">–</strong></div>
+      </div>
+      <p class="note" id="modeNote"></p>
+      <h2 style="margin-top:6px">Attention weights</h2>
+      <canvas id="bars" width="720" height="240"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--exact)"></i>exact</span>
+        <span><i class="dot" style="background:var(--method)"></i>method</span>
+      </div>
+      <p class="note">Merging compares cluster masses (cluster-level TV). Eviction compares
+         token weights (token-level TV). The bound is for the merging certificate, not for
+         eviction.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const state = {
+    B: 4,
+    R: 2.2,
+    rho: 0.16,
+    qAngle: 0.35,
+    prefixAngle: 3.4,
+    mode: "bias",
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const keysCanvas = $("keys");
+  const barsCanvas = $("bars");
+  const kctx = keysCanvas.getContext("2d");
+  const bctx = barsCanvas.getContext("2d");
+
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const norm = (a) => Math.hypot(a[0], a[1]);
+  const tv = (p, q) => 0.5 * p.reduce((s, x, i) => s + Math.abs(x - (q[i] || 0)), 0);
+
+  function softmax(xs) {
+    const m = Math.max(...xs);
+    const es = xs.map((x) => Math.exp(x - m));
+    const z = es.reduce((a, b) => a + b, 0);
+    return es.map((x) => x / z);
+  }
+
+  function buildScene() {
+    const B = state.B;
+    const reps = [];
+    const clusters = [];
+    const keys = [];
+    let index = 0;
+    const repRadius = 0.62;
+    for (let c = 0; c < B; c++) {
+      const a = (2 * Math.PI * c) / B;
+      const rep = [repRadius * Math.cos(a), repRadius * Math.sin(a)];
+      reps.push(rep);
+      const count = 2 + (c % 3); // 2,3,4,2,3,4,... unequal on purpose
+      const members = [];
+      for (let k = 0; k < count; k++) {
+        const phi = a + 0.55 + (2 * Math.PI * k) / count + 0.21 * c;
+        const key = [
+          rep[0] + state.rho * Math.cos(phi),
+          rep[1] + state.rho * Math.sin(phi),
+        ];
+        members.push(index);
+        keys.push({ point: key, cluster: c });
+        index += 1;
+      }
+      clusters.push({ rep, count, members });
+    }
+
+    const qUnit = [Math.cos(state.qAngle), Math.sin(state.qAngle)];
+    const q = [state.R * qUnit[0], state.R * qUnit[1]];
+    const exactLogits = keys.map((k) => dot(q, k.point));
+    const exact = softmax(exactLogits);
+    const exactCluster = clusters.map((c) =>
+      c.members.reduce((s, i) => s + exact[i], 0)
+    );
+
+    const mergeLogits = (bias) =>
+      clusters.map((c) => dot(q, c.rep) + (bias ? Math.log(c.count) : 0));
+    const merged = softmax(mergeLogits(state.mode === "bias"));
+    const noBias = softmax(mergeLogits(false));
+
+    const prefixUnit = [Math.cos(state.prefixAngle), Math.sin(state.prefixAngle)];
+    const prefixQ = [state.R * prefixUnit[0], state.R * prefixUnit[1]];
+    const prefixScores = keys.map((k) => dot(prefixQ, k.point));
+    const order = [...keys.keys()].sort((i, j) => prefixScores[j] - prefixScores[i]);
+    const keep = new Set(order.slice(0, B));
+    const evictLogits = exactLogits.map((x, i) => (keep.has(i) ? x : -Infinity));
+    const evict = softmax(evictLogits);
+
+    let maxRho = 0;
+    keys.forEach((k, i) => {
+      const c = clusters[k.cluster];
+      maxRho = Math.max(maxRho, norm([k.point[0] - c.rep[0], k.point[1] - c.rep[1]]));
+    });
+
+    const tvBias = tv(exactCluster, merged);
+    const tvNoBias = tv(exactCluster, noBias);
+    const tvEvict = tv(exact, evict);
+    const bound = Math.tanh((state.R * maxRho) / 2);
+
+    return {
+      reps, clusters, keys, q, qUnit, prefixUnit, exact, exactCluster,
+      merged, noBias, evict, keep, tvBias, tvNoBias, tvEvict, bound, maxRho,
+    };
+  }
+
+  function fitCanvas(canvas, ctx) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { w: rect.width, h: rect.height };
+  }
+
+  function drawKeys(scene) {
+    const { w, h } = fitCanvas(keysCanvas, kctx);
+    kctx.clearRect(0, 0, w, h);
+    const cx = w / 2;
+    const cy = h / 2;
+    const scale = Math.min(w, h) * 0.41;
+    const toScreen = (p) => [cx + p[0] * scale, cy - p[1] * scale];
+
+    kctx.strokeStyle = "#e4e8f0";
+    kctx.lineWidth = 1;
+    kctx.beginPath();
+    kctx.arc(cx, cy, scale, 0, 2 * Math.PI);
+    kctx.stroke();
+
+    // cluster disks
+    scene.clusters.forEach((c) => {
+      const [x, y] = toScreen(c.rep);
+      kctx.fillStyle = "rgba(107,79,160,0.08)";
+      kctx.strokeStyle = "rgba(107,79,160,0.35)";
+      kctx.beginPath();
+      kctx.arc(x, y, scene.maxRho * scale, 0, 2 * Math.PI);
+      kctx.fill();
+      kctx.stroke();
+    });
+
+    // keys
+    scene.keys.forEach((k, i) => {
+      const [x, y] = toScreen(k.point);
+      const dropped = !scene.keep.has(i);
+      kctx.beginPath();
+      kctx.arc(x, y, dropped ? 5.5 : 4.5, 0, 2 * Math.PI);
+      kctx.fillStyle = dropped ? "#c23b3b" : "#2f6feb";
+      kctx.globalAlpha = dropped ? 0.95 : 0.85;
+      kctx.fill();
+      kctx.globalAlpha = 1;
+      if (dropped) {
+        kctx.strokeStyle = "#c23b3b";
+        kctx.lineWidth = 1.5;
+        kctx.beginPath();
+        kctx.arc(x, y, 8.5, 0, 2 * Math.PI);
+        kctx.stroke();
+      }
+    });
+
+    // reps
+    scene.reps.forEach((r) => {
+      const [x, y] = toScreen(r);
+      kctx.fillStyle = "#6b4fa0";
+      kctx.fillRect(x - 4, y - 4, 8, 8);
+    });
+
+    // prefix query
+    const [px, py] = toScreen([scene.prefixUnit[0] * 0.92, scene.prefixUnit[1] * 0.92]);
+    kctx.strokeStyle = "#5b667a";
+    kctx.setLineDash([6, 5]);
+    kctx.lineWidth = 2;
+    kctx.beginPath();
+    kctx.moveTo(cx, cy);
+    kctx.lineTo(px, py);
+    kctx.stroke();
+    kctx.setLineDash([]);
+
+    // query
+    const qScale = Math.min(state.R, 2.6) / Math.max(1e-9, norm(scene.q));
+    const qTip = [scene.q[0] * qScale, scene.q[1] * qScale];
+    const [qx, qy] = toScreen(qTip);
+    kctx.strokeStyle = "#e07a2f";
+    kctx.lineWidth = 3;
+    kctx.beginPath();
+    kctx.moveTo(cx, cy);
+    kctx.lineTo(qx, qy);
+    kctx.stroke();
+    const angle = Math.atan2(qy - cy, qx - cx);
+    kctx.fillStyle = "#e07a2f";
+    kctx.beginPath();
+    kctx.moveTo(qx, qy);
+    kctx.lineTo(qx - 11 * Math.cos(angle - 0.4), qy - 11 * Math.sin(angle - 0.4));
+    kctx.lineTo(qx - 11 * Math.cos(angle + 0.4), qy - 11 * Math.sin(angle + 0.4));
+    kctx.closePath();
+    kctx.fill();
+
+    kctx.fillStyle = "#5b667a";
+    kctx.font = "12px system-ui, sans-serif";
+    kctx.fillText("drag to rotate q", 12, h - 12);
+  }
+
+  function drawBars(scene) {
+    const { w, h } = fitCanvas(barsCanvas, bctx);
+    bctx.clearRect(0, 0, w, h);
+    const merging = state.mode !== "evict";
+    const exact = merging ? scene.exactCluster : scene.exact;
+    const method = merging
+      ? (state.mode === "bias" ? scene.merged : scene.noBias)
+      : scene.evict;
+    const n = exact.length;
+    const pad = 18;
+    const top = 12;
+    const barW = (w - 2 * pad) / n;
+    const maxV = Math.max(1e-9, ...exact, ...method);
+    const baseline = h - 26;
+    const usable = baseline - top;
+
+    bctx.strokeStyle = "#d9dee8";
+    bctx.lineWidth = 1;
+    bctx.beginPath();
+    bctx.moveTo(pad, baseline + 0.5);
+    bctx.lineTo(w - pad, baseline + 0.5);
+    bctx.stroke();
+
+    for (let i = 0; i < n; i++) {
+      const x0 = pad + i * barW;
+      const bw = Math.max(2, barW * 0.34);
+      const he = (exact[i] / maxV) * usable;
+      const hm = (method[i] / maxV) * usable;
+      bctx.fillStyle = "#2f6feb";
+      bctx.fillRect(x0 + barW * 0.08, baseline - he, bw, he);
+      bctx.fillStyle = "#e07a2f";
+      bctx.fillRect(x0 + barW * 0.52, baseline - hm, bw, hm);
+    }
+
+    bctx.fillStyle = "#5b667a";
+    bctx.font = "11px system-ui, sans-serif";
+    bctx.fillText(merging ? "cluster index" : "token index", pad, h - 8);
+  }
+
+  function update() {
+    const scene = buildScene();
+    const merging = state.mode !== "evict";
+    const method = merging
+      ? (state.mode === "bias" ? scene.merged : scene.noBias)
+      : scene.evict;
+    const realized = merging
+      ? (state.mode === "bias" ? scene.tvBias : scene.tvNoBias)
+      : scene.tvEvict;
+    const exactMass = merging ? scene.exactCluster : scene.exact;
+
+    $("tv").textContent = realized.toFixed(4);
+    $("bound").textContent = merging ? scene.bound.toFixed(4) : "n/a";
+    $("Rrho").textContent = (state.R * scene.maxRho).toFixed(3);
+    $("counts").textContent = `${scene.keys.length} / ${state.B}`;
+    $("modeNote").textContent = merging
+      ? (state.mode === "bias"
+        ? `Merged logit = q·k̄ + log |C|. TV ≤ tanh(Rρ/2) = ${scene.bound.toFixed(3)}; realized ${realized.toFixed(3)}.`
+        : `Merged logit = q·k̄. The missing log |C| is a mass error; the certified bound applies only to the biased merge.`)
+      : `Cumulative-attention eviction keeps the top ${state.B} prefix scores. Token-level TV = ${realized.toFixed(3)}; the largest exact weight is ${Math.max(...exactMass).toFixed(3)}.`;
+
+    drawKeys(scene);
+    drawBars(scene);
+    updateReadoutColor(realized, merging ? scene.bound : null);
+  }
+
+  function updateReadoutColor(realized, bound) {
+    const el = $("tv");
+    el.style.color = bound !== null && realized <= bound + 1e-9 ? "#2e8b57" : "#c23b3b";
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.querySelectorAll("#modes button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+    });
+    update();
+  }
+
+  function bindRange(id, key, digits) {
+    const input = $(id);
+    const out = $(id + "out");
+    const sync = () => {
+      state[key] = parseFloat(input.value);
+      out.textContent = state[key].toFixed(digits);
+      update();
+    };
+    input.addEventListener("input", sync);
+    sync();
+  }
+
+  bindRange("R", "R", 2);
+  bindRange("rho", "rho", 3);
+  bindRange("B", "B", 0);
+  bindRange("prefix", "prefixAngle", 2);
+  $("B").addEventListener("input", () => { state.B = parseInt($("B").value, 10); });
+
+  document.querySelectorAll("#modes button").forEach((b) => {
+    b.addEventListener("click", () => setMode(b.dataset.mode));
+  });
+
+  let dragging = false;
+  const onPointer = (event) => {
+    if (!dragging) return;
+    const rect = keysCanvas.getBoundingClientRect();
+    const x = event.clientX - rect.left - rect.width / 2;
+    const y = -(event.clientY - rect.top - rect.height / 2);
+    if (Math.hypot(x, y) < 8) return;
+    state.qAngle = Math.atan2(y, x);
+    update();
+  };
+  keysCanvas.addEventListener("pointerdown", (event) => {
+    dragging = true;
+    keysCanvas.setPointerCapture(event.pointerId);
+    onPointer(event);
+  });
+  keysCanvas.addEventListener("pointermove", onPointer);
+  keysCanvas.addEventListener("pointerup", () => { dragging = false; });
+  keysCanvas.addEventListener("pointercancel", () => { dragging = false; });
+
+  window.addEventListener("resize", update);
+  setMode("bias");
+})();
+</script>
+</body>
+</html>
