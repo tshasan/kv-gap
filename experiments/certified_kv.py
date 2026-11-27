@@ -564,20 +564,30 @@ def _farthest_first_centers(keys: Sequence[Vector], budget: int) -> list[Vector]
     first = max(range(n), key=lambda i: (norm(keys[i]), -i))
     centers = [keys[first]]
     chosen = {first}
+    # Maintain each point's distance to the nearest chosen center.  Updating
+    # one distance array per new center is O(n * B * d); recomputing the min
+    # over all centers each step is O(n * B^2 * d) and dominates long replays.
+    min_dist = [dist(key, keys[first]) for key in keys]
     while len(centers) < budget:
         best_i = -1
         best_d = -1.0
-        for i, key in enumerate(keys):
+        for i in range(n):
             if i in chosen:
                 continue
-            d = min(dist(key, c) for c in centers)
-            if d > best_d:
-                best_d = d
+            if min_dist[i] > best_d:
+                best_d = min_dist[i]
                 best_i = i
         if best_i < 0:
             break
-        centers.append(keys[best_i])
+        new_center = keys[best_i]
+        centers.append(new_center)
         chosen.add(best_i)
+        for i in range(n):
+            if i in chosen:
+                continue
+            d = dist(keys[i], new_center)
+            if d < min_dist[i]:
+                min_dist[i] = d
     return centers
 
 

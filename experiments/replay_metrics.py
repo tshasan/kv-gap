@@ -32,6 +32,7 @@ import argparse
 import csv
 import json
 import math
+import os
 import pathlib
 import random
 import sys
@@ -91,6 +92,7 @@ def evaluate_head(
     layer: int = 0,
     head: int = 0,
     refine_steps: int = 2,
+    compress_fn=None,
 ) -> list[dict[str, object]]:
     """Evaluate every saved query of one head.
 
@@ -146,7 +148,8 @@ def evaluate_head(
             })
 
         # --- merging ---------------------------------------------------------
-        cache = CK.compress(kv, vv, min(budget, visible), refine_steps=refine_steps)
+        compress = compress_fn or CK.compress
+        cache = compress(kv, vv, min(budget, visible), refine_steps=refine_steps)
         exact_mass, exact_means = cache._cluster_exact_stats(q)
         for method, bias in (("merge_nobias", False), ("merge_bias", True)):
             w = _cluster_weights(cache, q, bias=bias)
@@ -344,6 +347,17 @@ def load_npz(path: pathlib.Path) -> tuple[dict[str, object], list[dict[str, obje
     return meta, heads
 
 
+def evaluate_task(task):
+    """Top-level worker for multiprocessing (must be picklable)."""
+    head, budget, targets, prompt_id, refine_steps = task
+    return evaluate_head(
+        head["keys"], head["values"], head["queries"], head["attn"], head["qpos"],
+        budget_ratio=budget, targets=targets, prompt_id=prompt_id,
+        layer=int(head["layer"]), head=int(head["head"]),
+        refine_steps=refine_steps,
+    )
+
+
 def run(args: argparse.Namespace) -> None:
     budgets = [float(x) for x in args.budgets.split(",") if x.strip()]
     targets = [float(x) for x in args.targets.split(",") if x.strip()]
@@ -354,22 +368,58 @@ def run(args: argparse.Namespace) -> None:
     if args.max_prompts:
         files = files[:args.max_prompts]
 
-    records: list[dict[str, object]] = []
+    workers = max(1, int(args.workers))
+    compress_fn = None
+    if args.device != "cpu":
+        if workers > 1:
+            print("note: a non-CPU device uses the sequential path; setting workers=1")
+            workers = 1
+        import gpu_kv
+        if args.device == "cuda":
+            import torch
+            if not torch.cuda.is_available():
+                raise SystemExit(
+                    "CUDA is not available. On NixOS, export the driver library "
+                    "path first: experiments/gpu_env.sh .venv/bin/python ..."
+                )
+        compress_fn = lambda k, v, b, refine_steps: gpu_kv.compress_torch(
+            k, v, b, device=args.device, refine_steps=refine_steps
+        )
+
+    tasks = []
     for path in files:
         meta, heads = load_npz(path)
         if args.max_heads:
             heads = heads[:args.max_heads]
         for head in heads:
             for budget in budgets:
-                records.extend(evaluate_head(
-                    head["keys"], head["values"], head["queries"],
-                    head["attn"], head["qpos"],
-                    budget_ratio=budget, targets=targets,
-                    prompt_id=meta["prompt_id"],
-                    layer=int(head["layer"]), head=int(head["head"]),
-                    refine_steps=args.refine_steps,
-                ))
-        print(f"replayed {path.name}: {len(records)} records so far")
+                tasks.append((head, budget, targets, meta["prompt_id"],
+                              args.refine_steps))
+
+    records: list[dict[str, object]] = []
+    if workers > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for i, recs in enumerate(pool.map(evaluate_task, tasks, chunksize=1), 1):
+                records.extend(recs)
+                if i % 20 == 0 or i == len(tasks):
+                    print(f"replayed {i}/{len(tasks)} head-budget tasks: "
+                          f"{len(records)} records")
+    else:
+        for i, task in enumerate(tasks, 1):
+            head, budget, task_targets, prompt_id, refine_steps = task
+            records.extend(evaluate_head(
+                head["keys"], head["values"], head["queries"],
+                head["attn"], head["qpos"],
+                budget_ratio=budget, targets=task_targets,
+                prompt_id=prompt_id,
+                layer=int(head["layer"]), head=int(head["head"]),
+                refine_steps=refine_steps,
+                compress_fn=compress_fn,
+            ))
+            if i % 20 == 0 or i == len(tasks):
+                print(f"replayed {i}/{len(tasks)} head-budget tasks: "
+                      f"{len(records)} records")
 
     summary = summarize(records, targets=targets, seed=args.seed)
     summary["config"] = {
@@ -377,6 +427,8 @@ def run(args: argparse.Namespace) -> None:
         "budgets": budgets,
         "targets": targets,
         "refine_steps": args.refine_steps,
+        "device": args.device,
+        "workers": workers,
         "max_prompts": args.max_prompts,
         "max_heads": args.max_heads,
     }
@@ -405,6 +457,10 @@ def main() -> None:
     parser.add_argument("--max-prompts", type=int, default=None)
     parser.add_argument("--max-heads", type=int, default=None)
     parser.add_argument("--refine-steps", type=int, default=2)
+    parser.add_argument("--device", default="cpu", choices=["cpu", "cuda", "mps"])
+    parser.add_argument("--workers", type=int,
+                        default=min(12, os.cpu_count() or 1),
+                        help="CPU worker processes; use 1 for the GPU path")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
     run(args)
