@@ -1,0 +1,12 @@
+name = "kv_gap"
+version = "0.1.0"
+defaultTargets = ["KvGap"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.24.0"
+
+[[lean_lib]]
+name = "KvGap"
