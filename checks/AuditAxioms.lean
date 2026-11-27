@@ -31,6 +31,7 @@ run_cmd do
     `KvGap.softmax_tvDist_tanh_sharp,
     `KvGap.kv_log_biased_merging_tv_bound,
     `KvGap.kv_log_biased_merging_output_bound,
+    `KvGap.kv_log_biased_merging_output_bound_centered,
     `KvGap.heavy_hitter_eviction_trap,
     `KvGap.naive_merging_zero_radius_gap,
     `KvGap.naive_merging_zero_radius_gap_sqrt,
