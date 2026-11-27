@@ -22,7 +22,22 @@ run_cmd do
   let declarations := declarations.qsort (fun a b => a.2.1.toString < b.2.1.toString)
   -- Add every main theorem cited in README.md / paper/main.tex here so a deleted or renamed
   -- theorem immediately fails the audit.
-  let expectedTheorems : List Name := []
+  let expectedTheorems : List Name := [
+    `KvGap.tvDist_nonneg,
+    `KvGap.softmaxDist_sum,
+    `KvGap.softmaxDist_pos,
+    `KvGap.tvDist_eq_pos_part,
+    `KvGap.softmax_tvDist_le_tanh,
+    `KvGap.softmax_tvDist_tanh_sharp,
+    `KvGap.kv_log_biased_merging_tv_bound,
+    `KvGap.kv_log_biased_merging_output_bound,
+    `KvGap.heavy_hitter_eviction_trap,
+    `KvGap.naive_merging_zero_radius_gap,
+    `KvGap.naive_merging_zero_radius_gap_sqrt,
+    `KvGap.naive_merging_bias_fixes_gap,
+    `KvGap.orthogonal_eviction_floor,
+    `KvGap.orthogonal_covering_radius_floor,
+    `KvGap.orthogonal_covering_radius_sharp]
   for expected in expectedTheorems do
     unless declarations.any (fun d => d.2.1 == expected) do
       throwError m!"expected proof missing from audit: {expected}"
