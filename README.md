@@ -67,56 +67,60 @@ Observations:
 - The value term dominates the output bound. Mean-merged values give an 8.3 output bound on clustered keys versus 0.27 actual; exact values reduce the actual error to 0.019 and the bound to 3.3. The value radius is the bottleneck, not the key radius.
 - Per-cluster fallback helps when a few clusters are bad (orthonormal fetches 8% and becomes exact) but not when every cluster is similarly loose (clustered fetches 100%).
 
-## Real-model replay (smoke test)
+## Real-model replay (10-prompt validation)
 
 `experiments/collect_attention.py` collects per-head queries, keys, values, and attention from GPT-2-style models (GPT-2 has no RoPE, so `c_attn` exposes the exact q/k/v). `experiments/replay_metrics.py` replays cumulative-attention eviction, observation-window eviction, oracle eviction, merging with/without the bias, key-only merging, and certified/partial fallback.
+
+The collector uses the GPU; the replay uses CPU multiprocessing because the per-head tensors are small and thousands of tiny GPU kernels are launch-bound. The optional `--device cuda` replay path matches the CPU output exactly.
 
 ```sh
 # One-time local environment; .venv is ignored by git.
 uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu torch
+uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cu130 torch
 uv pip install --python .venv/bin/python transformers
 
-.venv/bin/python experiments/collect_attention.py \
-  --model gpt2 --num-prompts 3 --max-tokens 256 \
-  --max-layers 2 --max-heads 4 --n-query 8
+# NixOS: put the host driver's libcuda.so.1 on LD_LIBRARY_PATH.
+experiments/gpu_env.sh .venv/bin/python experiments/collect_attention.py \
+  --model gpt2 --num-prompts 10 --max-tokens 512 \
+  --max-layers 2 --max-heads 4 --n-query 8 --device cuda \
+  --output-dir experiments/results/attention/gpt2_512
 
 .venv/bin/python experiments/replay_metrics.py \
-  --input experiments/results/attention/gpt2 \
-  --output experiments/results/replay_gpt2_smoke.json \
-  --csv experiments/results/replay_gpt2_smoke.csv \
-  --budgets 0.15,0.25 --targets 0.1,0.2,0.5
+  --input experiments/results/attention/gpt2_512/gpt2 \
+  --output experiments/results/replay_gpt2_512.json \
+  --csv experiments/results/replay_gpt2_512.csv \
+  --budgets 0.15,0.25 --targets 0.1,0.2,0.5 --workers 12
 ```
 
-The committed smoke run covers **3 prompts, 210–225 tokens, 2 layers × 4 heads, 8 queries per head, GPT-2 on CPU**. It is not the full 50-prompt × 512–2048-token evaluation. Means are over 192 records per method per budget; the JSON contains 95% bootstrap CIs.
+The committed validation covers **10 prompts, 512 tokens, 2 layers × 4 heads, 8 queries per head, GPT-2**. It is not the full 50-prompt × 512–2048-token, all-layer/all-head evaluation. Means are over 7,680 records per method per budget; the JSON contains 95% bootstrap CIs. The 10×512 run took about 20 minutes with 12 CPU workers; collection on the RTX 4070 SUPER took under a minute.
 
 | Budget 15% | TV | Output error |
 |---|---:|---:|
-| Cumulative eviction | 0.5514 [0.511, 0.593] | 0.7749 |
-| Window eviction | 0.4576 [0.418, 0.497] | 0.6302 |
-| Oracle eviction | 0.2076 [0.177, 0.236] | 0.2630 |
-| Merge, no bias | 0.3499 [0.320, 0.382] | 0.8214 |
-| Merge, `log |C|` | **0.1317 [0.107, 0.162]** | 0.5664 |
-| Merge, `log |C|`, exact values | 0.1317 | **0.2400** |
+| Cumulative eviction | 0.4690 [0.447, 0.492] | 0.5257 [0.490, 0.564] |
+| Window eviction | 0.3636 [0.340, 0.388] | 0.4026 [0.366, 0.438] |
+| Oracle eviction | 0.1325 [0.122, 0.143] | 0.0986 [0.088, 0.109] |
+| Merge, no bias | 0.2682 [0.254, 0.283] | 0.7199 [0.683, 0.754] |
+| Merge, `log |C|` | **0.1007 [0.090, 0.111]** | 0.5174 [0.485, 0.549] |
+| Merge, `log |C|`, exact values | 0.1007 [0.091, 0.111] | **0.1849 [0.167, 0.203]** |
 
 | Budget 25% | TV | Output error |
 |---|---:|---:|
-| Cumulative eviction | 0.4641 [0.424, 0.505] | 0.6031 |
-| Window eviction | 0.3720 [0.328, 0.417] | 0.4712 |
-| Oracle eviction | 0.1333 [0.111, 0.155] | 0.1458 |
-| Merge, no bias | 0.3405 [0.311, 0.370] | 0.7681 |
-| Merge, `log |C|` | **0.1209 [0.100, 0.145]** | 0.4348 |
-| Merge, `log |C|`, exact values | 0.1209 | **0.2391** |
+| Cumulative eviction | 0.3915 [0.366, 0.416] | 0.4742 [0.437, 0.512] |
+| Window eviction | 0.2821 [0.260, 0.305] | 0.3319 [0.301, 0.366] |
+| Oracle eviction | 0.0626 [0.058, 0.068] | 0.0475 [0.043, 0.053] |
+| Merge, no bias | 0.2909 [0.275, 0.304] | 0.6721 [0.640, 0.705] |
+| Merge, `log |C|` | **0.1139 [0.103, 0.125]** | 0.4260 [0.397, 0.456] |
+| Merge, `log |C|`, exact values | 0.1139 [0.103, 0.126] | **0.2114 [0.193, 0.229]** |
 
-Measured $\rho$ is large on GPT-2 keys (6.26 at 15%, 5.54 at 25%), with mean effective query norm $R=1.31$. The global certificate therefore has TV bound 0.97/0.96 and falls back **100%** at targets 0.1, 0.2, and 0.5. Partial fallback reduces the fetched cluster fraction to 0.87–0.88 (15%) and 0.73–0.76 (25%), with realized TV/error near zero; it does not reach the useful <50% fetch regime.
+Measured $\rho$ is large on GPT-2 keys (5.81 at 15%, 5.03 at 25%), with mean effective query norm $R=1.416$. The global certificate therefore has TV bound 0.981/0.975 and falls back **100%** at targets 0.1, 0.2, and 0.5. Partial fallback reduces the fetched cluster fraction to 0.89 (15%) and 0.75 (25%), with realized TV/error near zero; it does not reach the useful <50% fetch regime.
 
-No certificate violations were observed on the certified or biased-merge paths across 4,608 records. The no-bias path violates the biased certificate 16/192 times per budget, as expected.
+No certificate violations were observed on the certified or biased-merge paths across 15,360 records. The no-bias path is not covered by the biased certificate; in this run it happened to stay below the very loose bound. The key-only merge beats the online eviction methods on output error, but the oracle eviction is better, especially at 25% (0.048 vs 0.211).
 
 ## Status
 
-The formal core is established: the count bias is necessary, the `tanh(R\rho/2)` bound is sharp, and the eviction/orthogonal floors are crisp worst-case statements. The synthetic and GPT-2 smoke measurements show the bias is practically significant (2.6–2.8× lower TV than no-bias) and that key-only merging is competitive with oracle eviction on output error.
+The formal core is established: the count bias is necessary, the `tanh(R\rho/2)` bound is sharp, and the eviction/orthogonal floors are crisp worst-case statements. The GPT-2 validation shows the bias is practically significant (2.55–2.66× lower TV than no bias) and that key-only merging beats online eviction on output error, though not the query-aware oracle.
 
-The runtime certificate is not yet useful enough: on real GPT-2 keys the global radius bound is too loose, and even partial fallback fetches 73–100% of clusters at the tested budgets. The P0 gate is therefore **partially passed**: the bias and no-violation conditions pass, the fallback-rate condition fails. The next decisive work is a tighter certificate (per-cluster/empirical or sketch-based), not more Lean.
+The runtime certificate is not yet useful enough: on real GPT-2 keys the global radius bound is too loose, and even partial fallback fetches 75–89% of clusters at the tested budgets. The P0 gate is therefore **partially passed**: the bias and no-violation conditions pass; the fallback-rate condition fails. The next decisive work is a tighter certificate (per-cluster/empirical or sketch-based), not more Lean.
 
 ## Prior art
 
