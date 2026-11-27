@@ -490,10 +490,10 @@ private lemma softmax_cluster_mass {k : Fin T → EuclideanSpace ℝ (Fin d)}
 theorem kv_log_biased_merging_output_bound {k : Fin T → EuclideanSpace ℝ (Fin d)}
     {assign : Fin T → Fin B} {kBar : Fin B → EuclideanSpace ℝ (Fin d)}
     {v : Fin T → EuclideanSpace ℝ (Fin d)} {vBar : Fin B → EuclideanSpace ℝ (Fin d)}
-    {R ρ ρv M : ℝ} (hR : 0 ≤ R) (hρ : 0 ≤ ρ) (hM : 0 ≤ M) (_hρv : 0 ≤ ρv)
+    {R ρ ρv M : ℝ} (hR : 0 ≤ R) (hρ : 0 ≤ ρ) (hM : 0 ≤ M)
     (hkey : ∀ i, ‖k i - kBar (assign i)‖ ≤ ρ)
     (hsurj : Function.Surjective assign)
-    (_hv : ∀ i, ‖v i‖ ≤ M) (hvBar : ∀ c, ‖vBar c‖ ≤ M)
+    (hvBar : ∀ c, ‖vBar c‖ ≤ M)
     (hvclose : ∀ i, ‖v i - vBar (assign i)‖ ≤ ρv)
     (q : EuclideanSpace ℝ (Fin d)) (hq : ‖q‖ ≤ R) :
     ‖(∑ i, softmaxDist (fun i => Real.exp (inner ℝ q (k i))) i • v i) -
@@ -633,6 +633,48 @@ theorem kv_log_biased_merging_output_bound {k : Fin T → EuclideanSpace ℝ (Fi
     _ ≤ M * (2 * Real.tanh (R * ρ / 2)) + ρv := by
       gcongr
     _ = 2 * M * Real.tanh (R * ρ / 2) + ρv := by ring
+
+/-- The output bound is invariant to a common shift of values: both attention
+weight vectors sum to one, so centering values around any `v0` only changes the
+quantity `M` that bounds the representatives. -/
+theorem kv_log_biased_merging_output_bound_centered
+    {k : Fin T → EuclideanSpace ℝ (Fin d)}
+    {assign : Fin T → Fin B} {kBar : Fin B → EuclideanSpace ℝ (Fin d)}
+    {v : Fin T → EuclideanSpace ℝ (Fin d)} {vBar : Fin B → EuclideanSpace ℝ (Fin d)}
+    {R ρ ρv M : ℝ} (hR : 0 ≤ R) (hρ : 0 ≤ ρ) (hM : 0 ≤ M)
+    (hkey : ∀ i, ‖k i - kBar (assign i)‖ ≤ ρ)
+    (hsurj : Function.Surjective assign)
+    (v0 : EuclideanSpace ℝ (Fin d))
+    (hvBar : ∀ c, ‖vBar c - v0‖ ≤ M)
+    (hvclose : ∀ i, ‖v i - vBar (assign i)‖ ≤ ρv)
+    (q : EuclideanSpace ℝ (Fin d)) (hq : ‖q‖ ≤ R) :
+    ‖(∑ i, softmaxDist (fun i => Real.exp (inner ℝ q (k i))) i • v i) -
+      (∑ c, softmaxDist (wMerged kBar assign q) c • vBar c)‖ ≤
+      2 * M * Real.tanh (R * ρ / 2) + ρv := by
+  let v' : Fin T → EuclideanSpace ℝ (Fin d) := fun i => v i - v0
+  let vBar' : Fin B → EuclideanSpace ℝ (Fin d) := fun c => vBar c - v0
+  have hshift :
+      (∑ i, softmaxDist (fun i => Real.exp (inner ℝ q (k i))) i • v' i) -
+        (∑ c, softmaxDist (wMerged kBar assign q) c • vBar' c) =
+      (∑ i, softmaxDist (fun i => Real.exp (inner ℝ q (k i))) i • v i) -
+        (∑ c, softmaxDist (wMerged kBar assign q) c • vBar c) := by
+    have hp : (∑ i, softmaxDist (fun i => Real.exp (inner ℝ q (k i))) i) = 1 :=
+      softmaxDist_sum (fun i => Real.exp_pos _)
+    have hqsum : (∑ c, softmaxDist (wMerged kBar assign q) c) = 1 :=
+      softmaxDist_sum (fun c => wMerged_pos q c)
+    have hpv :
+        (∑ i, softmaxDist (fun i => Real.exp (inner ℝ q (k i))) i • v0) = v0 := by
+      rw [← Finset.sum_smul, hp, one_smul]
+    have hqv :
+        (∑ c, softmaxDist (wMerged kBar assign q) c • v0) = v0 := by
+      rw [← Finset.sum_smul, hqsum, one_smul]
+    simp [v', vBar', smul_sub, Finset.sum_sub_distrib, hpv, hqv]
+  have h := kv_log_biased_merging_output_bound
+    (k := k) (assign := assign) (kBar := kBar) (v := v') (vBar := vBar')
+    (R := R) (ρ := ρ) (ρv := ρv) (M := M)
+    hR hρ hM hkey hsurj (fun c => hvBar c)
+    (fun i => by simpa [v', vBar'] using hvclose i) q hq
+  rwa [hshift] at h
 
 end Merging
 
