@@ -1,0 +1,28 @@
+name: Verify Lean Proofs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Fetch Mathlib cache
+        run: lake exe cache get
+      - name: Build Lean library
+        run: lake build
+      - name: Audit axioms and expected theorems
+        run: lake env lean checks/AuditAxioms.lean
+      - name: Run Python witness checks
+        run: |
+          shopt -s nullglob
+          for f in checks/check_*.py; do
+            python3 "$f"
+          done

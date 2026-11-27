@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "lean-lsp": {
+      "command": "uvx",
+      "args": ["lean-lsp-mcp"],
+      "description": "Live Lean 4 LSP goal states, diagnostics, hover types, and Mathlib Loogle/LeanSearch queries"
+    }
+  }
+}
