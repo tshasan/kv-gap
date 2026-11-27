@@ -23,10 +23,16 @@ Do not commit scratch files, notebooks, logs, model weights, `.lake/`, or `.venv
   lake build
   lake env lean checks/AuditAxioms.lean
   ```
+  Or run the full Nix verification, which uses all cores by default:
+  ```sh
+  nix run .#verify
+  nix flake check
+  ```
 
 ## Experiments and writing
 
 - Keep validation and test splits separate. If any choice ever saw test results, state that caveat plainly.
+- Use the Nix apps for resource-heavy runs: `nix run .#bench`, `nix run .#replay -- ... --workers $(nproc)`, and `nix run .#collect` for GPU collection. Do not commit `.venv`, raw attention tensors, or model weights.
 - Report 95% bootstrap confidence intervals or exact counts across trials/heads.
 - Distinguish oracle ceilings from online methods.
 - Check prior art (`scout.py arxiv` / `s2`) before claiming novelty; cite related work accurately.

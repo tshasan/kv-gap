@@ -23,6 +23,8 @@
 - [x] GPU collection helper (`experiments/gpu_env.sh`, `experiments/gpu_kv.py`) and CUDA torch path
 - [x] CPU multiprocessing replay (12 workers) and O(n·B·d) farthest-first optimization
 - [x] Committed validation JSON/CSV under `experiments/results/`
+- [x] Nix flake: dev/ML shells, `nix run .#verify`, bench/replay/paper/demo/collect apps, sandboxed Python check
+- [x] Resource allocation: `LEAN_NUM_THREADS=$(nproc)`, `--workers $(nproc)`, GPU collection, CPU multiprocessing replay, O(n·B·d) farthest-first
 
 ---
 
