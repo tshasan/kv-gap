@@ -161,7 +161,7 @@ def collect(args: argparse.Namespace) -> None:
     for prompt_index in range(args.num_prompts):
         passkey = f"{rng.randrange(10**5):05d}"
         prompt = make_passkey_prompt(
-            rng, target_chars=args.max_tokens * 4, passkey=passkey
+            rng, target_chars=args.max_tokens * 8, passkey=passkey
         )
         encoded = tokenizer(
             prompt,
