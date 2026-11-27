@@ -19,8 +19,10 @@
 - [x] `experiments/collect_attention.py` (GPT-2-style models)
 - [x] `experiments/replay_metrics.py` with eviction, merging, exact-value merging, certified and partial fallback
 - [x] `checks/check_replay_metrics.py`
-- [x] GPT-2 **smoke** replay: 3 prompts, 210–225 tokens, 2 layers × 4 heads, 8 queries/head
-- [x] Committed smoke JSON/CSV under `experiments/results/`
+- [x] GPT-2 **validation** replay: 10 prompts, 512 tokens, 2 layers × 4 heads, 8 queries/head
+- [x] GPU collection helper (`experiments/gpu_env.sh`, `experiments/gpu_kv.py`) and CUDA torch path
+- [x] CPU multiprocessing replay (12 workers) and O(n·B·d) farthest-first optimization
+- [x] Committed validation JSON/CSV under `experiments/results/`
 
 ---
 
@@ -47,15 +49,16 @@
   - [x] empirical TV and output error
   - [x] fallback rate at targets `0.1`, `0.2`, `0.5`
 - [x] Add `checks/check_replay_metrics.py`
-- [ ] Run on 50 prompts × 512–2048 tokens (only the smoke run is done)
-- [x] Write results to `experiments/results/replay_gpt2_smoke.json` and `.csv`
+- [ ] Run on 50 prompts × 512–2048 tokens, all layers/heads (10 prompts × 512 tokens is done)
+- [x] Write results to `experiments/results/replay_gpt2_512.json` and `.csv`
 
-**Smoke result (GPT-2, 15% / 25% budget, 192 records per method):**
+**Validation result (GPT-2, 10 prompts × 512 tokens, 15% / 25% budget, 7,680 records per method):**
 
-- [x] biased merging TV ≥2× lower than no-bias: **2.66× / 2.82×** lower
-- [x] biased merging competitive with eviction: key-only merging output error 0.240 / 0.239, versus cumulative 0.775 / 0.603 and oracle 0.263 / 0.146; mean-value merging is worse (0.566 / 0.435)
-- [ ] fallback rate below ~50% at a useful target: **fails** — global certificate 100%; partial fetch 73–88%
-- [x] no certificate violations on the certified/biased paths (0 across 4,608 records)
+- [x] biased merging TV ≥2× lower than no-bias: **2.66× / 2.55×** lower
+- [x] biased merging competitive with *online* eviction: key-only merging output error 0.185 / 0.211, versus cumulative 0.526 / 0.474 and window 0.403 / 0.332; mean-value merging is worse (0.517 / 0.426)
+- [ ] key-only merging competitive with the *oracle*: **no** — oracle output error is 0.099 / 0.048, better than 0.185 / 0.211 at 25%
+- [ ] fallback rate below ~50% at a useful target: **fails** — global certificate 100%; partial fetch 75–89%
+- [x] no certificate violations on the certified/biased paths (0 across 15,360 records); the no-bias path is not covered but stayed below the loose bound in this run
 
 **Decision:** P0 is partially passed. The count bias and key-only merging are worth pursuing; the runtime certificate is the blocker. Do not start a full `kvpress` baseline campaign yet.
 
@@ -63,7 +66,7 @@
 
 ## P1 — Make the certificate useful
 
-**Problem:** the global-max certificate falls back to exact attention too often (100% on GPT-2 smoke; 73–88% of clusters even with partial fallback).
+**Problem:** the global-max certificate falls back to exact attention too often (100% on GPT-2 validation; 75–89% of clusters even with partial fallback).
 
 - [x] Implement per-cluster risk: `tanh(R * ρ_c / 2)` for the safe set
 - [ ] Restrict to active/high-mass clusters
@@ -72,7 +75,7 @@
   - [x] fetch exact keys/values for risky clusters
 - [x] Define and test a partial-fallback certificate
 - [ ] Formalize the partial-fallback bound in Lean (if the certificate becomes the product)
-- [x] Re-run the real-model smoke replay
+- [x] Re-run the real-model validation replay
 - [ ] Compare strict vs relaxed certificate fallback rates at 0.1/0.2/0.5
 - [ ] Try empirical query-norm quantiles instead of worst-case `R`
 - [ ] Try a sketch-based or randomized certificate (cf. VerKV / Error Certificates)
@@ -168,7 +171,7 @@ Only after P0–P2 show a real signal.
 - [x] Appendix mapping theorem → Lean declaration
 - [x] Limitations section
 - [x] Sync README to verified results
-- [ ] Compile the PDF and add the final measured numbers
+- [x] Compile the PDF and add the 10-prompt validation numbers
 
 ---
 
@@ -185,6 +188,6 @@ Only after P0–P2 show a real signal.
 
 ## Immediate next action
 
-> Run the GPT-2 replay on 50 prompts × 512–2048 tokens (all layers/heads), and add a Qwen2.5-0.5B collector with RoPE-aware q/k extraction. In parallel, test a tighter certificate: per-cluster/mass-weighted, empirical `R` quantiles, or a sketch-based estimate.
+> Run the GPT-2 replay on 50 prompts × 512–2048 tokens with all layers/heads, and add a Qwen2.5-0.5B collector with RoPE-aware q/k extraction. In parallel, test a tighter certificate: per-cluster/mass-weighted, empirical `R` quantiles, or a sketch-based estimate.
 
-The smoke run already says the count bias works and key-only merging is competitive. The open question is whether a certificate can certify that at a useful fetch rate.
+The 10-prompt validation says the count bias works and key-only merging beats online eviction (but not the oracle). The open question is whether a certificate can certify that at a useful fetch rate.

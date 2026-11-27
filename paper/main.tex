@@ -33,13 +33,14 @@ total-variation error is at most $\tanh(R\rho/2)$.  The bound is sharp, and the
 induced output-error bound is $2M\tanh(R\rho/2)+\rho_v$ after centering values.
 We also prove a zero-radius gap formula, an orthonormal eviction floor, and a
 covering-radius floor.  All results are formalized in Lean~4 with only the
-standard axioms.  A dependency-free reference implementation and a GPT-2 smoke
-replay show that the count bias is practically significant (2.6--2.8$\times$
-lower TV than no bias), that key-only merging is competitive with oracle
-eviction on output error, and that the global radius certificate is still too
-conservative: it falls back to exact attention on 100\% of the tested queries,
-and partial fallback still fetches 73--88\% of clusters.  The formal core is
-established; the runtime certificate is the open problem.
+standard axioms.  A dependency-free reference implementation and a 10-prompt
+GPT-2 validation replay show that the count bias is practically significant
+(2.55--2.66$\times$ lower TV than no bias), that key-only merging beats the
+online eviction baselines on output error (though not the query-aware oracle),
+and that the global radius certificate is still too conservative: it falls back
+to exact attention on 100\% of the tested queries, and partial fallback still
+fetches 75--89\% of clusters.  The formal core is established; the runtime
+certificate is the open problem.
 \end{abstract}
 
 \section{Introduction}
@@ -73,14 +74,14 @@ $\log|C_c|$ before the softmax turns the mass error into a bounded shape error.
   \item A Lean~4 formalization: 82 audited theorem declarations, no
         \texttt{sorry}, no custom axioms; only \texttt{propext},
         \texttt{Classical.choice}, and \texttt{Quot.sound}.
-  \item A reference implementation and a GPT-2 smoke replay that separate the
-        key-radius certificate from the value-radius bottleneck.
+  \item A reference implementation and a 10-prompt GPT-2 validation replay that
+        separate the key-radius certificate from the value-radius bottleneck.
 \end{enumerate}
 
 \paragraph{Scope.}
 The formal results are worst-case statements over real-valued keys and queries.
-The measurements are a smoke test on GPT-2 (3 prompts, 210--225 tokens, 2 layers
-$\times$ 4 heads), not a full long-context evaluation.  We report the negative
+The measurements are a 10-prompt, 512-token GPT-2 validation (2 layers $\times$
+4 heads), not a full all-head or long-context evaluation.  We report the negative
 result---the deterministic global certificate is too loose---rather than hiding
 it behind a fallback rate.
 
@@ -240,7 +241,7 @@ eviction trap & 2 & 0 & 0.0925 & \textbf{0} & 1.8012 & 0 & 0 & 0\\
 \end{tabular}
 \end{table}
 
-\section{GPT-2 smoke replay}
+\section{GPT-2 validation replay}
 
 \texttt{experiments/collect\_attention.py} collects per-head queries, keys,
 values, and attention from GPT-2-style models.  GPT-2 has no RoPE, so its
@@ -250,54 +251,60 @@ prefix at each saved query and compares cumulative-attention eviction, an
 observation-window proxy, oracle eviction, merging with/without the bias,
 key-only merging with exact values, and certified/partial fallback.
 
-The committed run uses 3 prompts of 210--225 tokens, 2 layers $\times$ 4 heads,
-8 queries per head, GPT-2 on CPU.  It is not the full 50-prompt $\times$
-512--2048-token evaluation.  Means are over 192 records per method per budget;
-the JSON contains 95\% bootstrap CIs.
+The committed run uses 10 prompts of 512 tokens, 2 layers $\times$ 4 heads, 8
+queries per head, GPT-2.  Collection used an RTX 4070 SUPER; the replay used 12
+CPU workers because the per-head tensors are small and thousands of tiny GPU
+kernels are launch-bound.  It is not the full 50-prompt $\times$ 512--2048-token,
+all-layer/all-head evaluation.  Means are over 7,680 records per method per
+budget; the JSON contains 95\% bootstrap CIs.
 
 \begin{table}[t]
 \centering\small
-\caption{GPT-2 smoke replay.  TV CIs are 95\% bootstrap intervals.  Oracle
+\caption{GPT-2 validation replay (10 prompts, 512 tokens, 2 layers $\times$ 4
+heads, 8 queries per head).  TV CIs are 95\% bootstrap intervals.  Oracle
 eviction uses the current query's attention row and is not an online method.}
-\label{tab:smoke}
+\label{tab:validation}
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrr}
 \toprule
 Budget 15\% & TV & Output error\\
 \midrule
-Cumulative eviction & 0.5514 [0.508, 0.592] & 0.7749 [0.698, 0.853]\\
-Window eviction & 0.4576 [0.417, 0.502] & 0.6302 [0.567, 0.700]\\
-Oracle eviction & 0.2076 [0.178, 0.238] & 0.2630 [0.219, 0.307]\\
-Merge, no bias & 0.3499 [0.317, 0.381] & 0.8214 [0.747, 0.904]\\
-Merge, $\log|C|$ & \textbf{0.1317 [0.106, 0.160]} & 0.5664 [0.502, 0.638]\\
-Merge, $\log|C|$, exact values & 0.1317 [0.107, 0.163] & \textbf{0.2400 [0.199, 0.284]}\\
+Cumulative eviction & 0.4690 [0.447, 0.492] & 0.5257 [0.490, 0.564]\\
+Window eviction & 0.3636 [0.340, 0.388] & 0.4026 [0.366, 0.438]\\
+Oracle eviction & 0.1325 [0.122, 0.143] & 0.0986 [0.088, 0.109]\\
+Merge, no bias & 0.2682 [0.254, 0.283] & 0.7199 [0.683, 0.754]\\
+Merge, $\log|C|$ & \textbf{0.1007 [0.090, 0.111]} & 0.5174 [0.485, 0.549]\\
+Merge, $\log|C|$, exact values & 0.1007 [0.091, 0.111] & \textbf{0.1849 [0.167, 0.203]}\\
 \midrule
 Budget 25\% & TV & Output error\\
 \midrule
-Cumulative eviction & 0.4641 [0.422, 0.508] & 0.6031 [0.522, 0.681]\\
-Window eviction & 0.3720 [0.332, 0.412] & 0.4712 [0.411, 0.535]\\
-Oracle eviction & 0.1333 [0.113, 0.155] & 0.1458 [0.117, 0.176]\\
-Merge, no bias & 0.3405 [0.309, 0.373] & 0.7681 [0.688, 0.852]\\
-Merge, $\log|C|$ & \textbf{0.1209 [0.099, 0.146]} & 0.4348 [0.371, 0.499]\\
-Merge, $\log|C|$, exact values & 0.1209 [0.098, 0.145] & \textbf{0.2391 [0.197, 0.280]}\\
+Cumulative eviction & 0.3915 [0.366, 0.416] & 0.4742 [0.437, 0.512]\\
+Window eviction & 0.2821 [0.260, 0.305] & 0.3319 [0.301, 0.366]\\
+Oracle eviction & 0.0626 [0.058, 0.068] & 0.0475 [0.043, 0.053]\\
+Merge, no bias & 0.2909 [0.275, 0.304] & 0.6721 [0.640, 0.705]\\
+Merge, $\log|C|$ & \textbf{0.1139 [0.103, 0.125]} & 0.4260 [0.397, 0.456]\\
+Merge, $\log|C|$, exact values & 0.1139 [0.103, 0.126] & \textbf{0.2114 [0.193, 0.229]}\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Measured $\rho$ is large on GPT-2 keys (6.26 at 15\%, 5.54 at 25\%), with mean
-effective query norm $R=1.31$.  The global certificate therefore has TV bound
-0.97/0.96 and falls back 100\% at targets 0.1, 0.2, and 0.5.  Partial fallback
-reduces the fetched cluster fraction to 0.87--0.88 (15\%) and 0.73--0.76
-(25\%), with realized TV/error near zero; it does not reach the useful
-$<50\%$ fetch regime.  No certificate violations were observed on the certified
-or biased-merge paths across 4,608 records.  The no-bias path violates the
-biased certificate 16/192 times per budget, as expected.
+Measured $\rho$ is large on GPT-2 keys (5.81 at 15\%, 5.03 at 25\%), with mean
+effective query norm $R=1.416$.  The global certificate therefore has TV bound
+0.981/0.975 and falls back 100\% at targets 0.1, 0.2, and 0.5.  Partial
+fallback reduces the fetched cluster fraction to 0.89 (15\%) and 0.75 (25\%),
+with realized TV/error near zero; it does not reach the useful $<50\%$ fetch
+regime.  No certificate violations were observed on the certified or
+biased-merge paths across 15,360 records.  The no-bias path is not covered by
+the biased certificate; in this run it stayed below the very loose bound.
 
-The smoke result supports two claims and refutes a third: the count bias is
-practically significant (2.6--2.8$\times$ lower TV than no bias); key-only
-merging is competitive with oracle eviction on output error at 15\% and worse
-at 25\%; the global certificate is not usable at these budgets.  The value
-bottleneck is the main reason mean-value merging loses to eviction: eviction
-keeps values exact, while mean merging replaces a cluster by its centroid.
+The validation supports two claims and refutes a third: the count bias is
+practically significant (2.55--2.66$\times$ lower TV than no bias); key-only
+merging beats the online eviction baselines on output error (0.185/0.211 versus
+0.526/0.474 for cumulative eviction and 0.403/0.332 for window eviction) but not
+the oracle (0.099/0.048); the global certificate is not usable at these
+budgets.  The value bottleneck is the main reason mean-value merging loses to
+eviction: eviction keeps values exact, while mean merging replaces a cluster by
+its centroid.
 
 \section{Related work}
 
@@ -331,9 +338,9 @@ are future work; see \texttt{paper/related\_work.md}.
   \item The formal results are worst-case over real-valued keys and queries.
         Real attention has structure that the bound ignores, which is why the
         certificate is loose on tight clusters.
-  \item The measurements are a GPT-2 smoke test: 3 prompts, 210--225 tokens,
-        2 layers $\times$ 4 heads.  They are not a long-context or multi-model
-        evaluation, and they do not include retrieval accuracy.
+  \item The measurements are a GPT-2 validation: 10 prompts, 512 tokens, 2
+        layers $\times$ 4 heads.  They are not an all-head, long-context, or
+        multi-model evaluation, and they do not include retrieval accuracy.
   \item The reference implementation stores the full cold KV for fallback, so
         it does not measure a memory saving.  A real system must account for
         the cold-storage/bandwidth cost of partial fallback.
