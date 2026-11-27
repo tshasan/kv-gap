@@ -14,7 +14,16 @@ Proved in Lean 4 with only the standard axioms (`propext`, `Classical.choice`, `
 
 ## Check the proofs
 
-Lean and Mathlib are pinned at `v4.24.0`. With [elan](https://github.com/leanprover/elan) or `nix develop`:
+Lean and Mathlib are pinned at `v4.24.0`. The shortest path is the Nix flake:
+
+```sh
+nix run .#verify      # Lean build + axiom audit + all Python checks
+nix flake check       # sandboxed Python witness checks
+```
+
+`nix run .#verify` sets `LEAN_NUM_THREADS=$(nproc)` and uses all cores for the Lean build. Lean verification is an app rather than a sandboxed flake check because `lake exe cache get` needs the Mathlib cache/network.
+
+Manual equivalent:
 
 ```sh
 lake exe cache get
@@ -28,6 +37,23 @@ python3 checks/check_replay_metrics.py
 ```
 
 The audit currently reports 82 theorem declarations, all with only the standard axioms.
+
+## Nix
+
+The flake provides a default dev shell with elan, Python+numpy, uv, tectonic, and nixfmt; it exports `LEAN_NUM_THREADS=$(nproc)` and, on NixOS with an NVIDIA driver, the host `libcuda.so.1` path so CUDA wheels work without a wrapper.
+
+```sh
+nix develop                 # Lean + Python + paper + formatter
+nix develop .#ml            # minimal ML shell (uv, Python+numpy, build tools)
+nix run .#verify            # Lean build, audit, Python checks
+nix run .#bench             # synthetic benchmark
+nix run .#replay -- --input experiments/results/attention/gpt2_512/gpt2 --workers 12
+nix run .#collect -- --model gpt2 --num-prompts 10 --max-tokens 512 --device cuda
+nix run .#paper             # build paper/main.pdf
+nix run .#demo              # serve demo/index.html on :8000
+```
+
+Resource defaults: `verify` uses all cores through `LEAN_NUM_THREADS`; `replay` defaults to `--workers $(nproc)` and honors `WORKERS`; GPU replay (`--device cuda`) forces one worker and uses the local `.venv` CUDA torch. For the small per-head replay tensors, CPU multiprocessing is faster than GPU launch overhead; the GPU is used for collection and for larger/batched runs. Set `PORT` to change the demo port.
 
 ## Certified reference implementation
 
@@ -136,5 +162,6 @@ The closest work found in a November 2026 scan is KeepKV (`arXiv:2504.09936`, me
 | `experiments/results/` | Committed JSON/CSV summaries; raw attention tensors are ignored |
 | `demo/` | Single-file HTML demo |
 | `paper/` | LaTeX source, refs, related-work table |
+| `flake.nix`, `flake.lock` | Nix dev shells, checks, and apps |
 | `AGENTS.md` | Rules for agents working in this repo |
 | `PROMPTS.md` | Task prompts by milestone |
