@@ -8,6 +8,13 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
+# Local model/measurement artifacts
+model-cache/
+experiments/model_cache/
+experiments/models/
+*.safetensors
+*.gguf
+*.log
 # LaTeX build intermediates
 paper/*.aux
 paper/*.bbl
