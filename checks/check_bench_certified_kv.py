@@ -32,6 +32,7 @@ def main() -> None:
     assert gap["nobias_tv"] > 0.01
     assert gap["bias_tv"] < 1e-9
     assert gap["bias_out"] < 1e-9
+    assert gap["exactval_out"] < 1e-9
 
     ortho = results["orthonormal"]
     assert ortho["bias_tv"] < ortho["nobias_tv"]
@@ -42,9 +43,15 @@ def main() -> None:
     assert trap["bias_tv"] < 1e-9
     assert trap["evict_out"] > 1.0
     assert trap["bias_out"] < 1e-9
+    assert trap["exactval_out"] < 1e-9
 
     for name, r in results.items():
         assert r["cert_violation"] == 0.0, name
+        assert r["partial_violation"] == 0.0, name
+        assert r["exactval_violation"] == 0.0, name
+        assert 0.0 <= r["partial_fetch_fraction"] <= 1.0, name
+        # Partial fallback can only fetch less than the all-or-nothing path.
+        assert r["partial_fetch_fraction"] <= r["cert_exact_fallback"] + 1e-12, name
     print("bench-certified-kv directional checks: OK")
 
 

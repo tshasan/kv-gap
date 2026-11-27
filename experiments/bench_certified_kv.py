@@ -135,6 +135,7 @@ def evaluate(scenario: Scenario) -> dict[str, object]:
     rng = random.Random(1234)
     keys, values = scenario.keys, scenario.values
     cache = CK.compress(keys, values, scenario.budget)
+    exact_value_cache = CK.compress(keys, values, scenario.budget, value_mode="exact")
     scores = cumulative_scores(keys, scenario.prefix_queries)
     keep = sorted(range(len(keys)), key=lambda i: scores[i], reverse=True)[:scenario.budget]
 
@@ -142,9 +143,14 @@ def evaluate(scenario: Scenario) -> dict[str, object]:
         "evict_tv": [], "evict_out": [],
         "nobias_tv": [], "nobias_out": [],
         "bias_tv": [], "bias_out": [],
-        "cert_tv": [], "cert_out": [],
+        "cert_tv": [], "cert_out": [], "cert_output_bound": [],
         "cert_bound": [], "cert_violation": [],
         "cert_exact_fallback": [],
+        "partial_fetch_fraction": [], "partial_tv": [], "partial_out": [],
+        "partial_cert_tv": [], "partial_cert_out": [],
+        "partial_violation": [],
+        "exactval_tv": [], "exactval_out": [], "exactval_bound": [],
+        "exactval_violation": [],
     }
 
     for q in scenario.final_queries:
@@ -177,6 +183,7 @@ def evaluate(scenario: Scenario) -> dict[str, object]:
 
         cert = cache.certificate(q)
         rows["cert_bound"].append(cert.tv_bound)
+        rows["cert_output_bound"].append(cert.output_bound)
         rows["cert_tv"].append(rows["bias_tv"][-1])
         rows["cert_out"].append(rows["bias_out"][-1])
         rows["cert_violation"].append(
@@ -185,6 +192,32 @@ def evaluate(scenario: Scenario) -> dict[str, object]:
 
         ans = cache.answer(q, target_tv=scenario.target_tv)
         rows["cert_exact_fallback"].append(1.0 if ans["mode"] == "exact" else 0.0)
+
+        ans_partial = cache.answer_partial(q, target_tv=scenario.target_tv)
+        pcert = ans_partial["certificate"]
+        partial_tv = CK.tv_dist(exact_cluster, ans_partial["weights"])
+        partial_out = CK.norm(CK.sub(exact_out, ans_partial["output"]))
+        rows["partial_fetch_fraction"].append(ans_partial["fetch_fraction"])
+        rows["partial_tv"].append(partial_tv)
+        rows["partial_out"].append(partial_out)
+        rows["partial_cert_tv"].append(pcert.tv_bound)
+        rows["partial_cert_out"].append(pcert.output_bound)
+        rows["partial_violation"].append(
+            1.0 if partial_tv > pcert.tv_bound + 1e-9 or
+            partial_out > pcert.output_bound + 1e-9 else 0.0
+        )
+
+        # Key-only merging: same merged weights, exact conditional values.
+        ev_cert = exact_value_cache.certificate(q)
+        ev_tv = exact_value_cache.tv_vs_exact(q)
+        ev_out = exact_value_cache.output_error_vs_exact(q)
+        rows["exactval_tv"].append(ev_tv)
+        rows["exactval_out"].append(ev_out)
+        rows["exactval_bound"].append(ev_cert.output_bound)
+        rows["exactval_violation"].append(
+            1.0 if ev_tv > ev_cert.tv_bound + 1e-9 or
+            ev_out > ev_cert.output_bound + 1e-9 else 0.0
+        )
 
     summary = {
         "scenario": scenario.name,
@@ -219,8 +252,10 @@ def main() -> None:
     header = (
         f"{'scenario':18s} {'slots':>5s} {'rho':>7s} "
         f"{'evictTV':>8s} {'noBiasTV':>9s} {'biasTV':>7s} "
-        f"{'evictOut':>9s} {'noBiasOut':>10s} {'biasOut':>8s} "
-        f"{'fallback':>9s} {'viol':>5s}"
+        f"{'evictOut':>9s} {'noBiasOut':>10s} {'biasOut':>8s} {'outBound':>9s} "
+        f"{'exactValOut':>11s} {'exactValBnd':>11s} "
+        f"{'fallback':>9s} {'partFetch':>9s} {'partTV':>8s} {'partOut':>8s} "
+        f"{'viol':>5s}"
     )
     print(header)
     print("-" * len(header))
@@ -229,7 +264,11 @@ def main() -> None:
             f"{r['scenario']:18s} {r['slots_used']:5d} {r['rho']:7.3f} "
             f"{r['evict_tv']:8.4f} {r['nobias_tv']:9.4f} {r['bias_tv']:7.4f} "
             f"{r['evict_out']:9.4f} {r['nobias_out']:10.4f} {r['bias_out']:8.4f} "
-            f"{r['cert_exact_fallback']:9.2f} {r['cert_violation']:5.2f}"
+            f"{r['cert_output_bound']:9.4f} "
+            f"{r['exactval_out']:11.4f} {r['exactval_bound']:11.4f} "
+            f"{r['cert_exact_fallback']:9.2f} {r['partial_fetch_fraction']:9.2f} "
+            f"{r['partial_tv']:8.4f} {r['partial_out']:8.4f} "
+            f"{r['cert_violation'] + r['partial_violation']:5.2f}"
         )
     print(f"\nwrote {out_path}")
 
