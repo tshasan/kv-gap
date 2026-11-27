@@ -1,19 +1,19 @@
 # kv-gap
 
-Lean 4 proofs about KV-cache compression in Transformer attention: why heavy-hitter eviction drops critical tokens, why naive key merging distorts softmax, and how one scalar log-count bias per slot yields a sharp, query-agnostic guarantee.
+Lean 4 proofs about KV-cache compression in attention: what cumulative-attention eviction can drop, what key merging loses without a count bias, and what one scalar bias per merged slot guarantees.
 
-## Planned Results
+## Planned results
 
-All proofs will be formalized in Lean 4 with zero `sorry` and audited against standard axioms (`propext`, `Classical.choice`, `Quot.sound`):
+All results will be proved in Lean 4 with only standard axioms (`propext`, `Classical.choice`, `Quot.sound`). Worst-case constructions are not typical behavior.
 
-- **Heavy-hitter eviction blindspot (`KvGap/EvictionTrap.lean`).** Any cumulative-attention eviction policy (H2O / Scissorhands) can be forced to evict a unique key carrying $> 1 - \varepsilon$ of the next query's exact softmax attention.
-- **Sharp log-biased merging bound (`KvGap/MergingBound.lean`).** Merging each cluster of radius $\rho$ into one key plus one scalar bias $\log |C_c|$ guarantees $\mathrm{TV}(\alpha_{\text{full}}, \hat{\alpha}) \le \tanh(R\rho/2)$ for every future query of norm $\le R$. The constant $\tanh(R\rho/2)$ is attained exactly.
-- **Zero-radius failure of naive merging (`KvGap/EvictionTrap.lean`).** Even at $\rho = 0$ (exact duplicate keys), dropping the $\log |C_c|$ bias causes exact TV error $\frac{(m-1)e^\Delta}{(m+e^\Delta)(1+e^\Delta)}$, approaching $1$ as $m \to \infty$; adding $\log m$ drops the error to $0$.
-- **Orthogonal-key floor (`KvGap/OrthogonalFloor.lean`).** On $B+1$ mutually orthonormal keys, any $B$-slot eviction policy suffers $\mathrm{TV} \ge \frac{e^R}{e^R + B}$ and any $B$-slot partition has covering radius $\ge 1/\sqrt{2}$.
+- **Eviction blindspot (`KvGap/EvictionTrap.lean`).** A cumulative-attention eviction rule can drop a key that carries more than $1 - \varepsilon$ of the next query's exact softmax weight.
+- **Log-biased merging bound (`KvGap/MergingBound.lean`).** Merging each cluster of radius $\rho$ into one key with scalar bias $\log |C_c|$ keeps total-variation error at most $\tanh(R\rho/2)$ for every query of norm at most $R$. The bound is attained.
+- **Unbiased merging gap (`KvGap/EvictionTrap.lean`).** Even at radius $\rho = 0$ (duplicate keys), omitting $\log |C_c|$ gives TV error $\frac{(m-1)e^\Delta}{(m+e^\Delta)(1+e^\Delta)}$, approaching $1$ as $m \to \infty$; adding $\log m$ gives $0$.
+- **Orthogonal floor (`KvGap/OrthogonalFloor.lean`).** On $B+1$ orthonormal keys, any $B$-slot eviction rule has TV error at least $\frac{e^R}{e^R + B}$ on some query of norm $R$, and any $B$-slot partition has covering radius at least $1/\sqrt{2}$.
 
 ## Check the proofs
 
-Lean and Mathlib are pinned at `v4.24.0`. With [elan](https://github.com/leanprover/elan), or `nix develop`:
+Lean and Mathlib are pinned at `v4.24.0`. With [elan](https://github.com/leanprover/elan) or `nix develop`:
 
 ```sh
 lake exe cache get
@@ -26,9 +26,9 @@ lake env lean checks/AuditAxioms.lean
 | Path | Contents |
 |---|---|
 | `KvGap/`, `KvGap.lean` | Lean 4 proofs |
-| `checks/` | Axiom audit and exact-arithmetic witness replays |
-| `experiments/` | Real-world LLM benchmarks |
-| `demo/` | Interactive single-file HTML demo |
+| `checks/` | Axiom audit and Python witness checks |
+| `experiments/` | LLM measurements |
+| `demo/` | Single-file HTML demo |
 | `paper/` | LaTeX source and PDF |
-| `AGENTS.md` | Engineering, proof, and honesty standards for agents |
-| `PROMPTS.md` | Modular task prompts to drive the research |
+| `AGENTS.md` | Rules for agents working in this repo |
+| `PROMPTS.md` | Task prompts by milestone |

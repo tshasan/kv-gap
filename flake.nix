@@ -1,5 +1,5 @@
 {
-  description = "kv-gap: Lean 4 proofs about KV-cache eviction and certified key-merging";
+  description = "kv-gap: Lean 4 proofs about KV-cache eviction and key merging";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
