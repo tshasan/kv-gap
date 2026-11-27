@@ -24,3 +24,4 @@ paper/*.out
 paper/*.fls
 paper/*.fdb_latexmk
 .DS_Store
+experiments/results/attention/
