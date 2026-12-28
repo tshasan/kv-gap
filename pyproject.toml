@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=78.1.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taugap"
+version = "0.1.0"
+description = "Lean proofs and measurements for KV-cache gaps"
+readme = "README.md"
+requires-python = ">=3.12"
+# The taugap package needs only numpy; torch is optional (`taugap.impute_torch`).
+dependencies = [
+    "numpy==2.5.5",
+]
+
+[project.optional-dependencies]
+# Local development only; the CPU checks use the Nix dev shell.
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.12",
+]
+# PyTorch `impute_torch` / `drop_torch`.
+torch = [
+    "torch==2.14.1",
+]
+# The experiments/ scripts (model collection and replay).
+ml = [
+    "torch==2.14.1",
+    "transformers==5.24.1",
+    "safetensors==0.8.0",
+    "huggingface-hub==2.5.0",
+    "tokenizers==0.23.3",
+    "accelerate>=1.10",
+    "sentencepiece>=0.2",
+]
+
+# The RTX 4070 SUPER environment uses the CUDA 13.0 wheel index.  Create it
+# with `uv venv --python 3.12 .venv` followed by `uv sync --extra ml` (or
+# `uv pip install --python .venv/bin/python -e ".[ml]"`).
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }
+
+
+# The installable part is the small taugap package in src/; experiments are scripts.
+[tool.setuptools]
+packages = ["taugap"]
+package-dir = {"" = "src"}
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

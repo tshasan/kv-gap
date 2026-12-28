@@ -26,3 +26,16 @@ jobs:
           for f in checks/check_*.py; do
             python3 "$f"
           done
+
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Unit tests (numpy only; torch tests skip)
+        run: uv run --no-project --python 3.12 --with numpy --with pytest python -m pytest -q -rs tests
+      - name: Unit tests with CPU torch
+        run: >-
+          uv run --no-project --python 3.12 --with numpy --with pytest --with torch
+          --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+          python -m pytest -q -rs tests
