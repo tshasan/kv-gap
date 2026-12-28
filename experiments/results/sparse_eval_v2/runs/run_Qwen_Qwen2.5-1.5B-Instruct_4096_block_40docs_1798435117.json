@@ -1,0 +1,125 @@
+{
+ "config": {
+  "model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "code": "sparse_eval-v1",
+  "seed": 0,
+  "block": 32,
+  "local_blocks": 2,
+  "sink": 1,
+  "task": "ppl2",
+  "ctx": 4096,
+  "grouping": "block",
+  "docs": [
+   "01089695",
+   "b5bddf22",
+   "9e0fb8af",
+   "43ffd87a",
+   "4c77b24b",
+   "805250b0",
+   "8be64fae",
+   "819d3220",
+   "66d90dc4",
+   "04eb5b8f",
+   "8180c341",
+   "e4ff3ffc",
+   "82cc034d",
+   "88f28c1e",
+   "7920694c",
+   "f7bcc038",
+   "9f8c4e8f",
+   "70d2d4ec",
+   "bc45f626",
+   "d7362c0e",
+   "6e5318d4",
+   "0aaee880",
+   "90729efb",
+   "b1c6253b",
+   "4351e3b5",
+   "9c9d1818",
+   "637c94c1",
+   "ac1b235e",
+   "393313b6",
+   "d80dff9b",
+   "e14f92e7",
+   "b1d50e49",
+   "d714f592",
+   "cd8adac2",
+   "55b51e00",
+   "fb442c4d",
+   "c417a45f",
+   "26ba77f5",
+   "10f38a1f",
+   "fa18e0b8"
+  ],
+  "configs": [
+   [
+    "full",
+    "full",
+    1.0
+   ],
+   [
+    "drop@5",
+    "drop",
+    0.05
+   ],
+   [
+    "drop@10",
+    "drop",
+    0.1
+   ],
+   [
+    "drop@20",
+    "drop",
+    0.2
+   ],
+   [
+    "drop@40",
+    "drop",
+    0.4
+   ],
+   [
+    "impute@5",
+    "impute",
+    0.05
+   ],
+   [
+    "impute@10",
+    "impute",
+    0.1
+   ],
+   [
+    "impute@20",
+    "impute",
+    0.2
+   ],
+   [
+    "impute@40",
+    "impute",
+    0.4
+   ]
+  ],
+  "data": "experiments/results/sparse_eval_v2/fineweb_edu_long_v2.jsonl"
+ },
+ "new_doc_runs": 288,
+ "wall_clock_sec": 220.8,
+ "peak_rss_mb": 3923.8,
+ "peak_vram_mb": 4448.8,
+ "load_before": [
+  1.83984375,
+  1.39501953125,
+  0.845703125
+ ],
+ "load_after": [
+  1.06640625,
+  1.2001953125,
+  0.8935546875
+ ],
+ "cpu_governor": "performance",
+ "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+ "git_commit": "b5cbffa1f12dbc3e6d442a93f6621628326db436",
+ "versions": {
+  "python": "3.12.16",
+  "torch": "2.14.1+cu130",
+  "transformers": "5.24.1"
+ }
+}

@@ -1,0 +1,71 @@
+{
+ "stock_sdpa": {
+  "nll_sum": 1243.859130859375,
+  "n": 511,
+  "ppl": 11.406308694556866
+ },
+ "full": {
+  "nll_sum": 1245.012451171875,
+  "n": 511,
+  "ppl": 11.432081657684803
+ },
+ "impute@100": {
+  "nll_sum": 1245.012451171875,
+  "n": 511,
+  "ppl": 11.432081657684803
+ },
+ "drop@100": {
+  "nll_sum": 1245.012451171875,
+  "n": 511,
+  "ppl": 11.432081657684803
+ },
+ "impute@10": {
+  "nll_sum": 1264.5103759765625,
+  "n": 511,
+  "ppl": 11.87671775041859
+ },
+ "drop@10": {
+  "nll_sum": 1284.80810546875,
+  "n": 511,
+  "ppl": 12.35797466144226
+ },
+ "mass_only@10": {
+  "nll_sum": 1313.390869140625,
+  "n": 511,
+  "ppl": 13.068915325006223
+ },
+ "meta": {
+  "config": {
+   "model": "Qwen/Qwen2.5-1.5B-Instruct",
+   "code": "sparse_eval-v1",
+   "seed": 0,
+   "block": 32,
+   "local_blocks": 2,
+   "sink": 1,
+   "ctx": 1024,
+   "doc": "01089695",
+   "grouping": "kmeans"
+  },
+  "wall_clock_sec": 4.4,
+  "peak_rss_mb": 3923.6,
+  "peak_vram_mb": 3548.8,
+  "load_before": [
+   2.37060546875,
+   1.44775390625,
+   0.84765625
+  ],
+  "load_after": [
+   2.2607421875,
+   1.43994140625,
+   0.8486328125
+  ],
+  "cpu_governor": "performance",
+  "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+  "git_commit": "b5cbffa1f12dbc3e6d442a93f6621628326db436",
+  "versions": {
+   "python": "3.12.16",
+   "torch": "2.14.1+cu130",
+   "transformers": "5.24.1"
+  }
+ }
+}

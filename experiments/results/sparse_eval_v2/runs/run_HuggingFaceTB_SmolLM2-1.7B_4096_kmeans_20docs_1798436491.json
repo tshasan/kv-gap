@@ -1,0 +1,105 @@
+{
+ "config": {
+  "model": "HuggingFaceTB/SmolLM2-1.7B",
+  "code": "sparse_eval-v1",
+  "seed": 0,
+  "block": 32,
+  "local_blocks": 2,
+  "sink": 1,
+  "task": "ppl2",
+  "ctx": 4096,
+  "grouping": "kmeans",
+  "docs": [
+   "01089695",
+   "b5bddf22",
+   "9e0fb8af",
+   "43ffd87a",
+   "4c77b24b",
+   "805250b0",
+   "8be64fae",
+   "819d3220",
+   "66d90dc4",
+   "04eb5b8f",
+   "8180c341",
+   "e4ff3ffc",
+   "82cc034d",
+   "88f28c1e",
+   "7920694c",
+   "f7bcc038",
+   "9f8c4e8f",
+   "70d2d4ec",
+   "bc45f626",
+   "d7362c0e"
+  ],
+  "configs": [
+   [
+    "full",
+    "full",
+    1.0
+   ],
+   [
+    "drop@5",
+    "drop",
+    0.05
+   ],
+   [
+    "drop@10",
+    "drop",
+    0.1
+   ],
+   [
+    "drop@20",
+    "drop",
+    0.2
+   ],
+   [
+    "drop@40",
+    "drop",
+    0.4
+   ],
+   [
+    "impute@5",
+    "impute",
+    0.05
+   ],
+   [
+    "impute@10",
+    "impute",
+    0.1
+   ],
+   [
+    "impute@20",
+    "impute",
+    0.2
+   ],
+   [
+    "impute@40",
+    "impute",
+    0.4
+   ]
+  ],
+  "data": "experiments/results/sparse_eval_v2/fineweb_edu_long_v2.jsonl"
+ },
+ "new_doc_runs": 160,
+ "wall_clock_sec": 234.6,
+ "peak_rss_mb": 4182.3,
+ "peak_vram_mb": 4738.8,
+ "load_before": [
+  1.02294921875,
+  1.05078125,
+  1.0
+ ],
+ "load_after": [
+  1.0166015625,
+  1.03759765625,
+  1.0
+ ],
+ "cpu_governor": "performance",
+ "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+ "git_commit": "b76b6bbbe74ff227a013816307735373ebf6b3e4",
+ "versions": {
+  "python": "3.12.16",
+  "torch": "2.14.1+cu130",
+  "transformers": "5.24.1"
+ }
+}

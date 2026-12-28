@@ -1,0 +1,15 @@
+{
+ "finding": "With k-means groups, SmolLM2-1.7B drop gets worse as the budget grows (ppl 12.3 at B=5% -> 14.2 at B=40%, full 8.32), while block drop and Qwen k-means drop behave normally.",
+ "probe_evidence": "Per-layer probe (impute trajectory): k-means drop relative output error is 2.2-2.8 in layers 2-7 even at B=40% (45% of prefix tokens read), versus 0.04-0.11 for block drop at B=40%. Layers 8-23 are normal (0.02-0.07).",
+ "diagnostic": {
+  "doc": "01089695 (first v2 doc), 4096 tokens, full attention, queries at positions 2055 + 64 i",
+  "layer_3": {"mass_on_sink_token0": 0.0003, "mass_on_kmeans_region": 0.735,
+              "top_mass_tokens": [11, 437, 1369, 717, 1320, 3],
+              "key_norm_of_top_tokens": [3.5, 3.0, 2.7, 2.6], "mean_key_norm_region": 17.8,
+              "kmeans_cluster_size_of_top_tokens_first8heads": [24, 38, 35, 45, 23, 24, 6, 7],
+              "cluster_radius_of_top_tokens_first8heads": [9.4, 13.1, 14.5, 12.3, 12.0, 10.3, 1.1, 4.1]},
+  "layer_12": {"mass_on_sink_token0": 0.45, "mass_on_kmeans_region": 0.145, "key_norm_of_top_tokens": [14.6, 15.9, 15.2, 16.0], "mean_key_norm_region": 17.0}
+ },
+ "interpretation": "In SmolLM2's early layers the attention sink is not token 0 but a handful of low-norm keys scattered through the prefix (secondary sinks). Euclidean k-means puts each into an ordinary-looking cluster of ~30 tokens whose centroid and radius do not single it out, so the mass-bound ranking misses them and drop loses most of the attention mass; imputation adds m_j exp(<q,c_j>/tau) for every unread cluster and restores much of it. Contiguous blocks are less exposed because the early secondary sinks (e.g. tokens 3, 11) fall in block 0. The large SmolLM2 k-means gains are therefore 'impute repairs a routing failure of drop', not a generic gain.",
+ "script": "one-off diagnostic (captures q/k/v of one layer via the registered attention function and calls sparse_eval.kmeans_groups); not kept in the repo"
+}

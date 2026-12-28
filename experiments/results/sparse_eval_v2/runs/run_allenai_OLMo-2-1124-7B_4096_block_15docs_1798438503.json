@@ -1,0 +1,81 @@
+{
+ "config": {
+  "model": "allenai/OLMo-2-1124-7B",
+  "code": "sparse_eval-v1",
+  "seed": 0,
+  "block": 32,
+  "local_blocks": 2,
+  "sink": 1,
+  "weights": "bnb-int8",
+  "task": "ppl2",
+  "ctx": 4096,
+  "grouping": "block",
+  "docs": [
+   "01089695",
+   "b5bddf22",
+   "9e0fb8af",
+   "43ffd87a",
+   "4c77b24b",
+   "805250b0",
+   "8be64fae",
+   "819d3220",
+   "66d90dc4",
+   "04eb5b8f",
+   "8180c341",
+   "e4ff3ffc",
+   "82cc034d",
+   "88f28c1e",
+   "7920694c"
+  ],
+  "configs": [
+   [
+    "full",
+    "full",
+    1.0
+   ],
+   [
+    "drop@10",
+    "drop",
+    0.1
+   ],
+   [
+    "drop@20",
+    "drop",
+    0.2
+   ],
+   [
+    "impute@10",
+    "impute",
+    0.1
+   ],
+   [
+    "impute@20",
+    "impute",
+    0.2
+   ]
+  ],
+  "data": "experiments/results/sparse_eval_v2/fineweb_edu_long_v2.jsonl"
+ },
+ "new_doc_runs": 75,
+ "wall_clock_sec": 191.5,
+ "peak_rss_mb": 25135.9,
+ "peak_vram_mb": 9489.9,
+ "load_before": [
+  1.47265625,
+  1.076171875,
+  1.06640625
+ ],
+ "load_after": [
+  1.05029296875,
+  1.1142578125,
+  1.0849609375
+ ],
+ "cpu_governor": "performance",
+ "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+ "git_commit": "b76b6bbbe74ff227a013816307735373ebf6b3e4",
+ "versions": {
+  "python": "3.12.16",
+  "torch": "2.14.1+cu130",
+  "transformers": "5.24.1"
+ }
+}

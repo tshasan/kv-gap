@@ -1,0 +1,72 @@
+{
+ "stock_sdpa": {
+  "nll_sum": 4236.927734375,
+  "n": 2047,
+  "ppl": 7.923420754889858
+ },
+ "full": {
+  "nll_sum": 4229.479248046875,
+  "n": 2047,
+  "ppl": 7.8946419337675
+ },
+ "impute@100": {
+  "nll_sum": 4229.479248046875,
+  "n": 2047,
+  "ppl": 7.8946419337675
+ },
+ "drop@100": {
+  "nll_sum": 4229.479248046875,
+  "n": 2047,
+  "ppl": 7.8946419337675
+ },
+ "impute@10": {
+  "nll_sum": 4606.8125,
+  "n": 2047,
+  "ppl": 9.492661745488459
+ },
+ "drop@10": {
+  "nll_sum": 4654.01806640625,
+  "n": 2047,
+  "ppl": 9.71411425190299
+ },
+ "mass_only@10": {
+  "nll_sum": 4910.958740234375,
+  "n": 2047,
+  "ppl": 11.013265581612067
+ },
+ "meta": {
+  "config": {
+   "model": "allenai/OLMo-2-1124-7B",
+   "code": "sparse_eval-v1",
+   "seed": 0,
+   "block": 32,
+   "local_blocks": 2,
+   "sink": 1,
+   "weights": "bnb-int8",
+   "ctx": 4096,
+   "doc": "01089695",
+   "grouping": "block"
+  },
+  "wall_clock_sec": 27.9,
+  "peak_rss_mb": 20230.6,
+  "peak_vram_mb": 9489.8,
+  "load_before": [
+   0.46728515625,
+   0.84375,
+   0.99267578125
+  ],
+  "load_after": [
+   1.51416015625,
+   1.07763671875,
+   1.06689453125
+  ],
+  "cpu_governor": "performance",
+  "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+  "git_commit": "b76b6bbbe74ff227a013816307735373ebf6b3e4",
+  "versions": {
+   "python": "3.12.16",
+   "torch": "2.14.1+cu130",
+   "transformers": "5.24.1"
+  }
+ }
+}

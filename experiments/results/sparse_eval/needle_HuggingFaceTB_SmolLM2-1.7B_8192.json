@@ -1,0 +1,229 @@
+{
+ "summary": {
+  "full": {
+   "acc": 1.0,
+   "correct": 25,
+   "n": 25,
+   "by_depth": {
+    "0.1": 1.0,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 1.0
+   }
+  },
+  "drop@5": {
+   "acc": 0.2,
+   "correct": 5,
+   "n": 25,
+   "by_depth": {
+    "0.1": 0.2,
+    "0.3": 0.0,
+    "0.5": 0.2,
+    "0.7": 0.2,
+    "0.9": 0.4
+   }
+  },
+  "drop@10": {
+   "acc": 0.44,
+   "correct": 11,
+   "n": 25,
+   "by_depth": {
+    "0.1": 0.2,
+    "0.3": 0.4,
+    "0.5": 0.4,
+    "0.7": 0.6,
+    "0.9": 0.6
+   }
+  },
+  "drop@20": {
+   "acc": 0.88,
+   "correct": 22,
+   "n": 25,
+   "by_depth": {
+    "0.1": 0.6,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 0.8
+   }
+  },
+  "drop@40": {
+   "acc": 1.0,
+   "correct": 25,
+   "n": 25,
+   "by_depth": {
+    "0.1": 1.0,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 1.0
+   }
+  },
+  "impute@5": {
+   "acc": 0.16,
+   "correct": 4,
+   "n": 25,
+   "by_depth": {
+    "0.1": 0.2,
+    "0.3": 0.0,
+    "0.5": 0.2,
+    "0.7": 0.2,
+    "0.9": 0.2
+   }
+  },
+  "impute@10": {
+   "acc": 0.36,
+   "correct": 9,
+   "n": 25,
+   "by_depth": {
+    "0.1": 0.2,
+    "0.3": 0.4,
+    "0.5": 0.2,
+    "0.7": 0.4,
+    "0.9": 0.6
+   }
+  },
+  "impute@20": {
+   "acc": 0.88,
+   "correct": 22,
+   "n": 25,
+   "by_depth": {
+    "0.1": 0.6,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 0.8
+   }
+  },
+  "impute@40": {
+   "acc": 1.0,
+   "correct": 25,
+   "n": 25,
+   "by_depth": {
+    "0.1": 1.0,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 1.0
+   }
+  }
+ },
+ "meta": {
+  "config": {
+   "model": "HuggingFaceTB/SmolLM2-1.7B",
+   "code": "sparse_eval-v1",
+   "seed": 0,
+   "block": 32,
+   "local_blocks": 2,
+   "sink": 1,
+   "task": "needle",
+   "ctx": 8192,
+   "trials": 25,
+   "depths": [
+    0.1,
+    0.3,
+    0.5,
+    0.7,
+    0.9
+   ],
+   "max_new": 16,
+   "configs": [
+    [
+     "full",
+     "full",
+     1.0
+    ],
+    [
+     "drop@5",
+     "drop",
+     0.05
+    ],
+    [
+     "drop@10",
+     "drop",
+     0.1
+    ],
+    [
+     "drop@20",
+     "drop",
+     0.2
+    ],
+    [
+     "drop@40",
+     "drop",
+     0.4
+    ],
+    [
+     "impute@5",
+     "impute",
+     0.05
+    ],
+    [
+     "impute@10",
+     "impute",
+     0.1
+    ],
+    [
+     "impute@20",
+     "impute",
+     0.2
+    ],
+    [
+     "impute@40",
+     "impute",
+     0.4
+    ]
+   ],
+   "lengths": [
+    7883,
+    7900,
+    7884,
+    7890,
+    7886,
+    7904,
+    7906,
+    7890,
+    7884,
+    7900,
+    7896,
+    7897,
+    7887,
+    7905,
+    7882,
+    7886,
+    7888,
+    7884,
+    7902,
+    7906,
+    7878,
+    7887,
+    7892,
+    7898,
+    7894
+   ]
+  },
+  "protocol": "perplexity: dense prefill of the first half of each sequence, sparse attention\n    for every query in the second half (teacher forcing, the \"dense prefill,\n    sparse decode\" protocol of Quest-style KV selection); only next-token NLL\n    of the second half is scored, so every scored token is predicted from\n    hidden states computed with sparse attention at every layer from the\n    midpoint on.  Keys/values of second-half tokens are themselves produced by\n    sparse attention.\n  needle: the haystack (everything before the question suffix) is prefilled\n    densely once per trial; the question suffix and every greedy decode step\n    use sparse attention.\nOnly contiguous 32-token blocks are used (k-means groups would need causal,\nper-query re-clustering and were skipped as not cheap).",
+  "wall_clock_sec": 259.1,
+  "peak_rss_mb": 4180.3,
+  "peak_vram_mb": 6002.6,
+  "load_before": [
+   1.00341796875,
+   1.0048828125,
+   0.958984375
+  ],
+  "load_after": [
+   1.0,
+   1.0,
+   0.984375
+  ],
+  "cpu_governor": "performance",
+  "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+  "git_commit": "94f2862e3af96e0452fec64e3f409d018eea6430",
+  "versions": {
+   "python": "3.12.16",
+   "torch": "2.14.1+cu130",
+   "transformers": "5.24.1"
+  }
+ }
+}

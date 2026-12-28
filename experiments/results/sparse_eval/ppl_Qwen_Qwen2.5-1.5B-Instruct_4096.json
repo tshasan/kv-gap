@@ -1,0 +1,189 @@
+{
+ "summary": {
+  "full": {
+   "ppl": 9.840854592106755,
+   "nll": 2.286542556084361,
+   "dnll_vs_full": 0.0
+  },
+  "drop@5": {
+   "ppl": 11.989170450034417,
+   "nll": 2.484003779826423,
+   "dnll_vs_full": 0.19746122374206188
+  },
+  "drop@10": {
+   "ppl": 11.083197575934857,
+   "nll": 2.405430229570904,
+   "dnll_vs_full": 0.11888767348654294
+  },
+  "drop@20": {
+   "ppl": 10.390150052593256,
+   "nll": 2.340858247027376,
+   "dnll_vs_full": 0.05431569094301514
+  },
+  "drop@40": {
+   "ppl": 9.970499580450461,
+   "nll": 2.299630691088521,
+   "dnll_vs_full": 0.013088135004160062
+  },
+  "impute@5": {
+   "ppl": 12.01815825245013,
+   "nll": 2.4864186937772885,
+   "dnll_vs_full": 0.19987613769292745,
+   "gap_recovered_vs_drop": -0.012229813555800328
+  },
+  "impute@10": {
+   "ppl": 11.073378154071012,
+   "nll": 2.404543863137175,
+   "dnll_vs_full": 0.11800130705281386,
+   "gap_recovered_vs_drop": 0.007455494819060493
+  },
+  "impute@20": {
+   "ppl": 10.403024946632753,
+   "nll": 2.3420966241088332,
+   "dnll_vs_full": 0.05555406802447216,
+   "gap_recovered_vs_drop": -0.022799619409357375
+  },
+  "impute@40": {
+   "ppl": 9.976818977828366,
+   "nll": 2.3002642998185223,
+   "dnll_vs_full": 0.01372174373416124,
+   "gap_recovered_vs_drop": -0.04841092560550342
+  },
+  "mass_only@5": {
+   "ppl": 13.659175534852748,
+   "nll": 2.6144114961610168,
+   "dnll_vs_full": 0.3278689400766557,
+   "gap_recovered_vs_drop": -0.6604218988581869
+  },
+  "mass_only@10": {
+   "ppl": 12.0902023106621,
+   "nll": 2.4923953982056437,
+   "dnll_vs_full": 0.20585284212128263,
+   "gap_recovered_vs_drop": -0.7314902048662211
+  },
+  "mass_only@20": {
+   "ppl": 10.782743755115515,
+   "nll": 2.3779470558334226,
+   "dnll_vs_full": 0.09140449974906151,
+   "gap_recovered_vs_drop": -0.6828378349261504
+  },
+  "mass_only@40": {
+   "ppl": 10.061387211617665,
+   "nll": 2.30870504896409,
+   "dnll_vs_full": 0.022162492879728823,
+   "gap_recovered_vs_drop": -0.6933270380145435
+  }
+ },
+ "meta": {
+  "config": {
+   "model": "Qwen/Qwen2.5-1.5B-Instruct",
+   "code": "sparse_eval-v1",
+   "seed": 0,
+   "block": 32,
+   "local_blocks": 2,
+   "sink": 1,
+   "task": "ppl",
+   "ctx": 4096,
+   "docs": [
+    "01089695",
+    "b5bddf22",
+    "9e0fb8af",
+    "43ffd87a",
+    "4c77b24b",
+    "805250b0",
+    "8be64fae",
+    "819d3220"
+   ],
+   "configs": [
+    [
+     "full",
+     "full",
+     1.0
+    ],
+    [
+     "drop@5",
+     "drop",
+     0.05
+    ],
+    [
+     "drop@10",
+     "drop",
+     0.1
+    ],
+    [
+     "drop@20",
+     "drop",
+     0.2
+    ],
+    [
+     "drop@40",
+     "drop",
+     0.4
+    ],
+    [
+     "impute@5",
+     "impute",
+     0.05
+    ],
+    [
+     "impute@10",
+     "impute",
+     0.1
+    ],
+    [
+     "impute@20",
+     "impute",
+     0.2
+    ],
+    [
+     "impute@40",
+     "impute",
+     0.4
+    ],
+    [
+     "mass_only@5",
+     "mass_only",
+     0.05
+    ],
+    [
+     "mass_only@10",
+     "mass_only",
+     0.1
+    ],
+    [
+     "mass_only@20",
+     "mass_only",
+     0.2
+    ],
+    [
+     "mass_only@40",
+     "mass_only",
+     0.4
+    ]
+   ],
+   "data": "experiments/results/impute/fineweb_edu_long.jsonl"
+  },
+  "protocol": "perplexity: dense prefill of the first half of each sequence, sparse attention\n    for every query in the second half (teacher forcing, the \"dense prefill,\n    sparse decode\" protocol of Quest-style KV selection); only next-token NLL\n    of the second half is scored, so every scored token is predicted from\n    hidden states computed with sparse attention at every layer from the\n    midpoint on.  Keys/values of second-half tokens are themselves produced by\n    sparse attention.\n  needle: the haystack (everything before the question suffix) is prefilled\n    densely once per trial; the question suffix and every greedy decode step\n    use sparse attention.\nOnly contiguous 32-token blocks are used (k-means groups would need causal,\nper-query re-clustering and were skipped as not cheap).",
+  "wall_clock_sec": 76.5,
+  "peak_rss_mb": 3921.7,
+  "peak_vram_mb": 4448.8,
+  "load_before": [
+   0.45751953125,
+   0.65625,
+   0.62255859375
+  ],
+  "load_after": [
+   0.84716796875,
+   0.73583984375,
+   0.65478515625
+  ],
+  "cpu_governor": "performance",
+  "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+  "git_commit": "94f2862e3af96e0452fec64e3f409d018eea6430",
+  "versions": {
+   "python": "3.12.16",
+   "torch": "2.14.1+cu130",
+   "transformers": "5.24.1"
+  }
+ }
+}

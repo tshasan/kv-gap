@@ -3,7 +3,7 @@
 
 This benchmark is deliberately dependency-free.  It is not a substitute for a
 real LLM passkey test; it is the controlled measurement layer that isolates the
-mechanisms proved inLean: history-based eviction, missing count bias, and the
+mechanisms proved in Lean: history-based eviction, missing count bias, and the
 query-aware certificate.
 
 Run:

@@ -1,0 +1,254 @@
+{
+ "summary": {
+  "full": {
+   "acc": 1.0,
+   "correct": 50,
+   "n": 50,
+   "by_depth": {
+    "0.1": 1.0,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 1.0
+   }
+  },
+  "drop@5": {
+   "acc": 0.18,
+   "correct": 9,
+   "n": 50,
+   "by_depth": {
+    "0.1": 0.1,
+    "0.3": 0.0,
+    "0.5": 0.4,
+    "0.7": 0.1,
+    "0.9": 0.3
+   }
+  },
+  "drop@10": {
+   "acc": 0.38,
+   "correct": 19,
+   "n": 50,
+   "by_depth": {
+    "0.1": 0.2,
+    "0.3": 0.2,
+    "0.5": 0.6,
+    "0.7": 0.4,
+    "0.9": 0.5
+   }
+  },
+  "drop@20": {
+   "acc": 0.82,
+   "correct": 41,
+   "n": 50,
+   "by_depth": {
+    "0.1": 0.6,
+    "0.3": 0.7,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 0.8
+   }
+  },
+  "drop@40": {
+   "acc": 1.0,
+   "correct": 50,
+   "n": 50,
+   "by_depth": {
+    "0.1": 1.0,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 1.0
+   }
+  },
+  "impute@5": {
+   "acc": 0.16,
+   "correct": 8,
+   "n": 50,
+   "by_depth": {
+    "0.1": 0.1,
+    "0.3": 0.0,
+    "0.5": 0.3,
+    "0.7": 0.1,
+    "0.9": 0.3
+   }
+  },
+  "impute@10": {
+   "acc": 0.36,
+   "correct": 18,
+   "n": 50,
+   "by_depth": {
+    "0.1": 0.2,
+    "0.3": 0.3,
+    "0.5": 0.6,
+    "0.7": 0.2,
+    "0.9": 0.5
+   }
+  },
+  "impute@20": {
+   "acc": 0.84,
+   "correct": 42,
+   "n": 50,
+   "by_depth": {
+    "0.1": 0.6,
+    "0.3": 0.7,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 0.9
+   }
+  },
+  "impute@40": {
+   "acc": 1.0,
+   "correct": 50,
+   "n": 50,
+   "by_depth": {
+    "0.1": 1.0,
+    "0.3": 1.0,
+    "0.5": 1.0,
+    "0.7": 1.0,
+    "0.9": 1.0
+   }
+  }
+ },
+ "meta": {
+  "config": {
+   "model": "HuggingFaceTB/SmolLM2-1.7B",
+   "code": "sparse_eval-v1",
+   "seed": 0,
+   "block": 32,
+   "local_blocks": 2,
+   "sink": 1,
+   "task": "needle",
+   "ctx": 8192,
+   "trials": 50,
+   "depths": [
+    0.1,
+    0.3,
+    0.5,
+    0.7,
+    0.9
+   ],
+   "max_new": 16,
+   "configs": [
+    [
+     "full",
+     "full",
+     1.0
+    ],
+    [
+     "drop@5",
+     "drop",
+     0.05
+    ],
+    [
+     "drop@10",
+     "drop",
+     0.1
+    ],
+    [
+     "drop@20",
+     "drop",
+     0.2
+    ],
+    [
+     "drop@40",
+     "drop",
+     0.4
+    ],
+    [
+     "impute@5",
+     "impute",
+     0.05
+    ],
+    [
+     "impute@10",
+     "impute",
+     0.1
+    ],
+    [
+     "impute@20",
+     "impute",
+     0.2
+    ],
+    [
+     "impute@40",
+     "impute",
+     0.4
+    ]
+   ],
+   "lengths": [
+    7883,
+    7900,
+    7884,
+    7890,
+    7886,
+    7904,
+    7906,
+    7890,
+    7884,
+    7900,
+    7896,
+    7897,
+    7887,
+    7905,
+    7882,
+    7886,
+    7888,
+    7884,
+    7902,
+    7906,
+    7878,
+    7887,
+    7892,
+    7898,
+    7894,
+    7898,
+    7885,
+    7890,
+    7891,
+    7882,
+    7901,
+    7887,
+    7896,
+    7893,
+    7892,
+    7895,
+    7888,
+    7906,
+    7900,
+    7898,
+    7885,
+    7887,
+    7887,
+    7877,
+    7893,
+    7898,
+    7890,
+    7894,
+    7905,
+    7897
+   ]
+  },
+  "protocol": "perplexity: dense prefill of the first half of each sequence, sparse attention\n    for every query in the second half (teacher forcing, the \"dense prefill,\n    sparse decode\" protocol of Quest-style KV selection); only next-token NLL\n    of the second half is scored, so every scored token is predicted from\n    hidden states computed with sparse attention at every layer from the\n    midpoint on.  Keys/values of second-half tokens are themselves produced by\n    sparse attention.\n  needle: the haystack (everything before the question suffix) is prefilled\n    densely once per trial; the question suffix and every greedy decode step\n    use sparse attention.\nv1 used only contiguous 32-token blocks.  v2 (``--task ppl2``, results in\n``results/sparse_eval_v2``) adds, without touching the v1 block code path:\n  * more documents (``fineweb_edu_long_v2.jsonl``: the first 80 rows of\n    FineWeb-edu sample-10BT shard 000_00000 with token_count >= 5500, whose\n    first 8 rows are exactly the v1 documents), a per-document cache seeded\n    from the v1 per-document results, and paired bootstrap CIs (``--task report``);\n  * ``--grouping kmeans``: at every layer of the scored forward pass, keys of\n    tokens 1 .. A-1, where A = L/2 - 64 is the local-window start of the first\n    scored query (so this region is wholly prefix for every scored query and is\n    never in anyone's local window), are clustered once per KV head by Lloyd\n    k-means (Euclidean, post-RoPE keys, round((A-1)/32) clusters = mean size 32,\n    10 iterations, deterministic random init).  Tokens from A on (second-half\n    tokens that become prefix as the query advances) keep contiguous 32-token\n    blocks.  Sink and local window are always read exactly.  Routing (ball\n    mass bound with the cluster's own centroid/radius), budget rule and the\n    impute formula are unchanged.  Approximation: the clustering sees only the\n    keys of the dense half, not the later keys (it is \"causal\" for every\n    scored query); clusters are not refined as decoding proceeds.\n  * a per-head probe inside the impute forward pass: at every layer, for every\n    query head and every scored position t = 7 mod 16, the exact, drop and\n    impute attention outputs are computed from the same q/k/v (those of the\n    impute trajectory) and their squared L2 errors against exact are summed.",
+  "wall_clock_sec": 269.0,
+  "peak_rss_mb": 4187.8,
+  "peak_vram_mb": 6002.6,
+  "load_before": [
+   1.02734375,
+   0.93798828125,
+   1.00537109375
+  ],
+  "load_after": [
+   1.0,
+   0.9814453125,
+   1.0
+  ],
+  "cpu_governor": "performance",
+  "gpu": "NVIDIA GeForce RTX 4070 SUPER",
+  "git_commit": "b76b6bbbe74ff227a013816307735373ebf6b3e4",
+  "versions": {
+   "python": "3.12.16",
+   "torch": "2.14.1+cu130",
+   "transformers": "5.24.1"
+  }
+ }
+}

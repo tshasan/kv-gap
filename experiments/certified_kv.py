@@ -3,16 +3,21 @@
 
 This is the executable counterpart of the Lean development:
 
-* `KvGap.kv_log_biased_merging_tv_bound`
+* `TauGap.kv_log_biased_merging_tv_bound`
   -> `CertifiedKVCache.tv_bound` and `log(count)` in `merged_attention`.
 
-* `KvGap.kv_log_biased_merging_output_bound_centered`
+* `TauGap.kv_log_biased_merging_output_bound_centered`
   -> `CertifiedKVCache.output_bound`, with representatives centered at their
      mean.  Centering is valid because both attention weight vectors sum to
      one; the Lean theorem's original-value hypothesis is unused.
-     `value_mode="exact"` sets the value-perturbation term to zero.
+     `value_mode="exact"` is an offline weight-only / exact-conditional-value
+     diagnostic: it calls `_cluster_exact_stats(q)` over the full uncompressed
+     `cold_keys` and `cold_values`, so it is not a realizable online compressed
+     cache mode.  Coarser partitions (smaller `B`, down to `B=1`) reduce the
+     error toward zero because more averaging happens inside exact conditional
+     means.
 
-* `KvGap.orthogonal_eviction_floor`
+* `TauGap.orthogonal_eviction_floor`
   -> `slots_needed_for_tv`, a warning that a fixed small budget cannot
      guarantee a small worst-case error on high-rank keys.
 
@@ -232,8 +237,12 @@ class CertifiedKVCache:
         r = norm(qv)
         rho = self.max_key_radius
         if self.value_mode == "exact":
-            # Key-only merging: values are exact conditional means, so the
-            # value-perturbation term is zero and M bounds those means.
+            # Offline weight-only diagnostic: `_cluster_exact_stats(qv)` reads
+            # the full uncompressed cold cache and computes exact conditional
+            # value means, so the value-perturbation term is zero and M bounds
+            # those means.  This is not a realizable online compressed cache
+            # mode; smaller B (down to B=1) averages more keys inside each
+            # conditional mean and drives the error toward zero.
             _, exact_means = self._cluster_exact_stats(qv)
             center = mean(exact_means)
             m = max(norm(sub(v, center)) for v in exact_means)
@@ -269,7 +278,9 @@ class CertifiedKVCache:
         """Log-biased merged attention.
 
         The `+ log(count)` term is the count correction proved necessary by the
-        zero-radius merging gap in `KvGap.EvictionTrap`.
+        zero-radius merging gap in `TauGap.EvictionTrap`.  With
+        `value_mode="exact"` the output uses `_cluster_exact_stats` over the
+        full cold cache; that is an offline diagnostic, not an online mode.
         """
         qv = _check_vector(q, len(self.clusters[0].rep_key), "query")
         logits = [dot(qv, c.rep_key) + math.log(c.count) for c in self.clusters]
@@ -303,7 +314,12 @@ class CertifiedKVCache:
     def _cluster_exact_stats(
         self, q: Sequence[float]
     ) -> tuple[list[float], list[Vector]]:
-        """Exact cluster masses and exact conditional value means."""
+        """Exact cluster masses and exact conditional value means.
+
+        This reads every uncompressed key and value in `cold_keys` and
+        `cold_values`, so it is only available in the offline diagnostic used
+        by `value_mode="exact"`; it is not an online compressed-cache path.
+        """
         if not self.cold_keys:
             raise ValueError("exact cluster stats require cold storage")
         qv = _check_vector(q, len(self.cold_keys[0]), "query")
@@ -406,8 +422,12 @@ class CertifiedKVCache:
         else:
             rho = 0.0
         if self.value_mode == "exact":
-            # Values are exact everywhere, so only the weight-error term
-            # remains; M covers the exact conditional means of all clusters.
+            # Offline weight-only diagnostic: values are exact conditional
+            # means computed by `_cluster_exact_stats(q)` from the full cold
+            # cache, so only the weight-error term remains.  M covers those
+            # exact conditional means.  This is not a deployable online mode;
+            # coarser partitions (smaller B, down to B=1) average more keys in
+            # each conditional mean and reduce the error toward zero.
             _, exact_means = self._cluster_exact_stats(q)
             center = mean(exact_means)
             m = max(norm(sub(v, center)) for v in exact_means)
@@ -638,7 +658,8 @@ def compress(
     This uses deterministic farthest-first initialization followed by Lloyd
     refinement.  The important part is not the clusterer: it is that every
     cluster carries its count and radius, so the Lean bound is computable at
-    query time.
+    query time.  `value_mode="exact"` is an offline diagnostic only; see the
+    module docstring.
     """
     if not keys or not values:
         raise ValueError("keys and values must be nonempty")
