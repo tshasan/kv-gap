@@ -20,11 +20,12 @@ jobs:
         run: lake build
       - name: Audit axioms and expected theorems
         run: lake env lean checks/AuditAxioms.lean
+      - uses: astral-sh/setup-uv@v6
       - name: Run Python witness checks
         run: |
           shopt -s nullglob
           for f in checks/check_*.py; do
-            python3 "$f"
+            uv run --no-project --python 3.12 --with numpy python "$f"
           done
 
   python-tests:

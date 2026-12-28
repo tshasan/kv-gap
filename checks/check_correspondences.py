@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Replay the classical identities behind paper/correspondences.md.
+"""Replay the classical identities cited in the paper (Related work and the
+"Merging and eviction" appendix of paper/main.tex).
 
 1. Birkhoff-Hilbert bound: TV(softmax x, softmax(x + d)) <= tanh(osc(d) / 4),
    osc(d) = max d - min d, attained by two-level perturbations.

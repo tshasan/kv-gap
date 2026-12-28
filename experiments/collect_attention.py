@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect per-head queries, keys, values, and attention for a small model.
 
-This is the measurement front end for the KV-gap replay.  The GPT-2 path uses
+This is the measurement front end for the taugap replay.  The GPT-2 path uses
 `c_attn` directly (GPT-2 has no RoPE), so its tensors are directly comparable to
 the Lean model.  RoPE/GQA models (Qwen2, Qwen3, Llama, Mistral, Gemma2/3) use
 `rope_collector.py`, which hooks each `self_attn` module and reconstructs only

@@ -26,7 +26,7 @@
 
 \title{The Price of Certainty in Sparse Attention:\\ Block Summaries Cannot Certify,\\ With or Without Randomness}
 \author{Taimur Hasan}
-\date{Draft --- \today}
+\date{December 2026}
 
 \begin{document}
 \maketitle
@@ -58,7 +58,7 @@ three 1.5--7B models.
 All theorems are checked in Lean~4 with only the standard axioms.
 \end{abstract}
 
-\section{Introduction}
+\section{Introduction}\label{sec:intro}
 
 Long-context inference cannot read every key.  Block-sparse attention
 (Quest~\cite{quest}, InfLLM~\cite{infllm}) and vector-index KV retrieval
@@ -69,7 +69,7 @@ the rest.  Can the summaries certify that what was skipped does not matter, so
 that a system could stop early with a guarantee?  And should the unread blocks
 be dropped?
 
-For deterministic rules the first answer is negative and exact.  In a window of
+For deterministic rules the first answer is negative and exact: in a window of
 error targets, no deterministic output rule that sees only block summaries and
 fetched keys can certify anything on explicit instances without reading every
 block, and the hard instance exists at the radii and query norms of every head
@@ -77,13 +77,11 @@ of a real model.  Deterministic summary-based rules (Quest, InfLLM,
 RetroInfer-style estimation) therefore cannot be certified this way.  The
 systems that do certify sparse attention give probabilistic guarantees over
 randomized reads, and most keep per-token information beyond block summaries
-(\S\ref{sec:determinism}, \S\ref{sec:related}).  The second answer is mixed.
-Imputing each unread block from its summary provably certifies better than
-dropping it and lowers per-head attention error on almost every record; end to
-end it lowers perplexity with $k$-means groups on Qwen2.5-1.5B but not with
-contiguous blocks on any of three 1.5--7B models.  Per-head proxy errors, which
-much of the sparse-attention literature reports, predict the direction of the
-end-to-end effect but not its size.
+(\S\ref{sec:determinism}, \S\ref{sec:related}).  The second answer is mixed:
+imputing unread blocks from their summaries provably certifies better than
+dropping them, but end to end it helps only with $k$-means groups.  Per-head
+proxy errors, which much of the sparse-attention literature reports, predict
+the direction of the end-to-end effect but not its size.
 
 Attention at query $q$ and temperature $\tau$ weights key $k_i$ by
 \begin{equation}\label{eq:gibbs}
@@ -94,10 +92,9 @@ the top key, and reading blocks by their summaries becomes IVF top-1 routing
 through centroids~\cite{centroidgap}.
 
 After fetching a set $S$ of blocks, a reader of summaries cannot distinguish the
-true cache from any of its \emph{twins}: key arrays with the same summaries and
-the same fetched keys.  Whatever it outputs, its worst-case error over the twins
-is the error it can certify, so the best certifiable error is the radius of the
-twin set's image under attention.  This observation is classical: it is the
+true cache from its \emph{twins}, key arrays with the same summaries and fetched
+keys, so the best certifiable error is the radius of the twin set's image under
+attention.  This observation is classical: it is the
 radius of information in information-based complexity
 (IBC)~\cite{traub1988ibc,traub1992perspectives}, the ``halt as soon as you
 know'' rule of Fagin, Lotem and Naor's threshold algorithms~\cite{fagin2003}, and
@@ -127,26 +124,18 @@ machine-check the proofs.
   \item Measurements (\S\ref{sec:realcheck}): an all-layer, all-head replay of
         Qwen2.5-1.5B at 4k and 8k tokens, and end-to-end perplexity on three
         1.5--7B models with passkey retrieval on two (\S\ref{sec:e2e}).
-  \item Stopping (\S\ref{sec:stop}): the safe-prefix mass stop is instance
-        optimal on ball summaries and is a single comparison on the
-        FlashAttention-2 running state; whitening can only tighten it and RoPE
-        blocks get a rotated-centroid certificate (Appendix~\ref{app:deferred}).
-  \item Formalization: every theorem is checked in Lean~4 with only the
-        standard axioms (map in Appendix~\ref{app:lean}).
+  \item Stopping and formalization: the safe-prefix mass stop is instance
+        optimal on ball summaries and is one comparison on the
+        FlashAttention-2 running state (Appendix~\ref{sec:stop}); whitening can
+        only tighten it and RoPE blocks get a rotated-centroid certificate
+        (Appendix~\ref{app:deferred}).  Every theorem is checked in Lean~4 with
+        only the standard axioms (Appendix~\ref{app:lean}).
 \end{enumerate}
-The same lower bounds hold for other Gibbs sums under node summaries (Gaussian
-kernel density estimation and clustered vocabulary softmax,
-Appendix~\ref{sec:transfer}).  Earlier measurements (synthetic benchmark, GPT-2
-merging/eviction replay, adaptive fetch on GPT-2 and Qwen2.5-1.5B) are in
-Appendix~\ref{app:earlier}.
-
-\paragraph{Scope.}
-The lower bounds are worst-case statements on explicit instances, for
-deterministic rules (\S\ref{sec:price}) and for randomized rules that may fail
-with probability $\delta$ on every input (\S\ref{sec:determinism}); they do not
-describe typical caches.  The per-head check reports attention-output error on
-one model and 13 prompts; the end-to-end check (\S\ref{sec:e2e}) covers three
-models.
+The lower bounds transfer to other Gibbs sums under node summaries (Gaussian
+kernel density estimation, clustered vocabulary softmax;
+Appendix~\ref{sec:transfer}); earlier measurements (synthetic benchmark, GPT-2
+merging/eviction replay, adaptive fetch) are in Appendix~\ref{app:earlier}.  The lower bounds are worst case on explicit instances and do not
+describe typical caches (\S\ref{sec:limits}).
 
 \section{Setting}\label{sec:setting}
 
@@ -184,14 +173,14 @@ $\norm q\le R$.  Then
   -\left(\inner qc+\tau\log|C|\right)}\le R\rho,
 \end{equation}
 and in particular $|C|e^{\inner qc-R\rho}\le\sum_{i\in C}e^{\inner q{k_i}}\le|C|e^{\inner qc+R\rho}$
-at $\tau=1$.  If every key of $C$ lies in the box $[k_{\min},k_{\max}]$, then
-$\sum_{i\in C}e^{\inner q{k_i}}\le|C|e^{\sum_j\max(q_jk_{\min,j},q_jk_{\max,j})}$.
+at $\tau=1$.
 \end{theorem}
 As $\tau\to0$ the left side tends to the top key score in $C$, which the centroid
 score approximates within $R\rho$: a block is an IVF list, its centre a
-centroid, and $\tau\log|C|$ is the list bias.  At $\tau=1$ the same bound says
-the count-biased score $\inner qc+\log|C|$ is the block log-mass within $R\rho$.
-The box form is Quest's certificate~\cite{quest}.
+centroid, and $\tau\log|C|$ is the list bias.  At $\tau=1$ the count-biased
+score $\inner qc+\log|C|$ is the block log-mass within $R\rho$.
+Appendix~\ref{app:deferred} gives the box-summary form (Quest's
+certificate~\cite{quest}).
 
 \begin{theorem}[Sparse fetch identity]\label{thm:sparse}
 Let $S\ne\emptyset$ and $s_i=\inner q{k_i}/\tau$.  Then
@@ -233,9 +222,9 @@ optimal.
 \begin{sloppypar}
 These are the radius/diameter and interpolatory-algorithm facts of
 IBC~\cite{traub1988ibc} and threshold algorithms~\cite{fagin2003}, with Dechter
-and Pearl's fixed-order argument~\cite{dechter1985}.  The point for attention is
-that the renormalized sparse output, which every sparse-attention certificate
-we know of certifies, is not interpolatory at $\tau>0$: no twin has zero
+and Pearl's fixed-order argument~\cite{dechter1985}.  For attention, the
+renormalized sparse output, which every sparse-attention certificate we know of
+certifies, is not interpolatory at $\tau>0$: no twin has zero
 unfetched mass, so $\alpha_S$ is the attention of no consistent
 cache.\footnote{Lean: \lean{sparseOut_ne_attn}, module \texttt{Imputation}.}  Its certified error can exceed the radius,
 and \S\ref{sec:impute} quantifies by how much.
@@ -285,25 +274,17 @@ needed.
 
 \begin{theorem}[The any-output constant is exact]\label{thm:exact}
 On the instance:
-\begin{enumerate}[leftmargin=1.4em,label=(\alph*)]
+\begin{enumerate}[leftmargin=1.4em,label=(\alph*),itemsep=1pt]
   \item With one key per block and $S$ = all blocks but one $j\ne0$, $r^\ast$ is
         the minimax certified error, attained by mixing the renormalized sparse
         softmax with a point mass on the missing token at weight
         $\theta^\ast=\frac12\bigl(\frac{x}{1+(k-1)x}+\frac1{2+(k-2)x}\bigr)$.
         All twins lie on one TV segment, and $\theta^\ast$ is its Chebyshev
         centre.
-  \item For any $m\ge1$ and $k\ge3$, $r^\ast$ is again the minimax error at that
-        $S$; for $k=2$ it is exact iff a one-step condition holds, which is
-        automatic when $x\le\sqrt5-2$.
-  \item For every nonempty $S$ the minimax error is
-        $\frac12\max_a\bigl[\frac{aU}{D_a}-\frac{aL}{D_{n-a}}\bigr]$, a maximum over
-        complementary vertex-twin pairs, so the radius is exactly half the
-        information diameter.  The minimizer is a reweighted sparse softmax plus
-        a constant mass on each unfetched token.
-  \item If the heavy block is unfetched the price is worse: with $m=1$ the
-        minimax error is $\frac12\bigl(\frac1{1+(k-1)x}-\frac1k\bigr)$, and with
-        $m\ge2$ it tends to $1/2$ as $\tau\to0$.  No estimator certifies anything
-        nontrivial without reading the heavy block.
+  \item[(b--d)] Exactness extends to any $m$ (always for $k\ge3$), and for every
+        nonempty $S$ the radius is exactly half the information diameter; if
+        the heavy block is unfetched the price is worse.  The precise
+        statements are in Appendix~\ref{app:deferred}.
 \end{enumerate}
 \end{theorem}
 Part~(a) is the IBC central algorithm~\cite{traub1988ibc} computed for this
@@ -317,8 +298,8 @@ $\varphi=(1+\sqrt5)/2$.  As $\tau\to0$ the window tends to $[0,1/2)$.
 \end{corollary}
 So the price appears once the geometric width $2\norm q\rho/\tau$ exceeds the
 entropy $\log(k-1)$ of the unread blocks by a constant below
-$\log\varphi\approx0.481$ (at the onset the window pinches to a point
-$\varepsilon_k\to1/\varphi^2$; Appendix~\ref{app:deferred}).
+$\log\varphi\approx0.481$; at the onset the window pinches to a point
+(Appendix~\ref{app:deferred}).
 
 \begin{theorem}[Exact means do not remove the price]\label{thm:exactmean}
 For an exact-mean block of $m$ keys with centre $c$ and radius $\rho$, the
@@ -338,21 +319,25 @@ still tends to $[0,1/2)$ as $\tau\to0$.
 \end{theorem}
 The inequality is Hoeffding's lemma~\cite{hoeffding1963} and the
 Edmundson--Madansky bound~\cite{madansky1959}; new are its attainment by
-consistent exact-mean caches, which makes it the right certificate for blocks
-that store means, and the surviving window.  Exact means roughly double the
+consistent exact-mean caches (so it is the right certificate for blocks that
+store means) and the surviving window.  Exact means roughly double the
 radius-to-temperature ratio needed before certainty costs every block.
+
+\paragraph{Stopping.}  On ball and exact-mean summaries the safe-prefix stop
+is instance optimal among rules sharing a visiting order
+(Theorem~\ref{thm:massstop}), and in FlashAttention-2 it is one comparison on
+the running state (Theorem~\ref{thm:online}); both are in Appendix~\ref{sec:stop}.
 
 \section{What the bound does not cover: randomized reads}\label{sec:determinism}
 
-Every result above is about deterministic rules: the blocks read and the output
-are functions of the summaries and the keys already fetched.  That is what makes
-the twin argument work, since two twins that agree on everything read produce
-the same output.  The certified sparse-attention systems we know of give a
-different kind of guarantee: for each fixed cache and query, the error is at
-most $\varepsilon$ with probability at least $1-\delta$ over the rule's own
-random reads~\cite{vattention,verkv,perturbedretrieval,errorcert}.  Our theorems
-do not apply to such rules directly.  On summary-only information, though, the
-twin family still forces almost every read.
+Every result above is about deterministic rules, whose reads and output are
+functions of the summaries and the keys already fetched, so two twins that
+agree on everything read produce the same output.  The certified
+sparse-attention systems we know of instead bound the error by $\varepsilon$
+with probability at least $1-\delta$ over the rule's own random reads, for each
+fixed cache and query~\cite{vattention,verkv,perturbedretrieval,errorcert}.  Our
+theorems do not apply to such rules directly; on summary-only information,
+though, the twin family still forces almost every read.
 
 \begin{theorem}[Randomized price of certainty]\label{rem:random}
 On the instance of \S\ref{sec:price} ($k\ge2$ blocks of $m\ge1$ keys, common
@@ -364,62 +349,30 @@ each of the $k+1$ caches of the twin family (the instance $K$; for $j\ne0$ the
 twin $K_j$ moving block $j$ to $+\rho\hat q$; the twin $K_0$ with every block at
 $-\rho\hat q$) the TV error exceeds $\varepsilon$ with probability at most
 $\delta$.  Then on $K$:
-\begin{enumerate}[label=(\alph*),leftmargin=1.6em]
+\begin{enumerate}[label=(\alph*),leftmargin=1.6em,itemsep=1pt]
   \item every block is read with probability at least $1-2\delta$, so the
         expected number of blocks read is at least $k(1-2\delta)$;
   \item all $k$ blocks are read with probability at least $1-(k+1)\delta$.
 \end{enumerate}
 \end{theorem}
-\begin{proof}[Proof sketch]
-This is Nisan's block-sensitivity argument~\cite{nisan1989,buhrman2002}
-(equivalently Yao's principle~\cite{yao1977}, as Fagin, Lotem and Naor use it
-for zero-error rules~\cite{fagin2003}) applied to our twin family.  The twin
-$K_j$ differs from $K$ only on block $j$, and their full softmaxes are at TV
-distance at least $2r^\ast>2\varepsilon$ (the pairs of
-Theorem~\ref{thm:anyoutput}).  Fix a seed $\omega$ whose run on $K$ does not read
-block $j$.  The run on $K_j$ sees the same summaries and fetched keys, so it is
-the same run with the same output, and by the triangle inequality that output
-fails on $K$ or on $K_j$.  Hence $\Pr[j\text{ unread}]\le\Pr[\text{fail on }K]
-+\Pr[\text{fail on }K_j]\le2\delta$, and summing over $j$ gives (a).  For (b),
-a seed that stops at a proper set fails on one of the $k+1$ caches (the
-deterministic Theorem~\ref{thm:anyoutput}), and the union bound over the family
-gives $\Pr[\text{proper}]\le(k+1)\delta$.
-\end{proof}
-The lifting is standard; the instance and the constants are what is new.  The
-expectation form (a) is the informative one: it holds for every $\delta<1/2$,
-while (b) is vacuous once $\delta\ge1/(k+1)$.  The hypothesis is needed only on
-the $k+1$ family caches, which is weaker than a failure bound on every cache.
-For that hypothesis the constant $k+1$ in (b) is attained (with probability
-$\delta$ each: skip block $1$ and output the target of $K_1$; for each $j$, skip
-block $j$ and output the target of $K$ when the fetched blocks match $K$;
-otherwise read everything); this construction is not formalized.
+The proof (Appendix~\ref{app:random}) is Nisan's block-sensitivity
+argument~\cite{nisan1989,buhrman2002} applied to our twin family: a seed that
+skips block $j$ on $K$ runs identically on $K_j$, and the two full softmaxes are
+at TV distance at least $2r^\ast>2\varepsilon$.  The lifting is standard; the
+instance and the constants are what is new.  The expectation form (a) is the
+informative one: it holds for every $\delta<1/2$, while (b) is vacuous once
+$\delta\ge1/(k+1)$.  The hypothesis is needed only on the $k+1$ family caches,
+which is weaker than a failure bound on every cache, and for it the constant
+$k+1$ in (b) is attained (Appendix~\ref{app:random}).
 
-With only (centre, radius, count) in view, randomness therefore saves at most a
-factor $1-2\delta$ in reads.  Perturbed Retrieval~\cite{perturbedretrieval}
-proves a randomized adaptive lower bound of order
-$\varepsilon^{-2}\log(1/\delta)$ reads, independent of context length, with
-every key and weight known.  On summary-only information randomness does not
-change the scaling and per-token information does, so the certified systems
-avoid the price of certainty because of the information they keep rather than
-because they sample.  An exact rejection sampler over
-the same block envelopes, as in A* sampling~\cite{maddison2014}, does not help
-either: with block $0$ fetched, each draw opens an unread block with probability
-equal to the certificate value $U/(Z_S+U)$, which is $(k-1)/k$ on the instance.
-
-\begin{remark}[What the certified systems add]\label{rem:richer}
-Each certified system keeps information beyond ball summaries
-(\S\ref{sec:related}): VerKV~\cite{verkv} a token-level 2-bit sketch of the
-weights and a Poisson sample chosen at prefill; Perturbed
-Retrieval~\cite{perturbedretrieval} every key and weight, sampling values;
-vAttention~\cite{vattention} sinks, a local window and predicted top-$k$ tokens,
-sampling the rest uniformly; Error Certificates~\cite{errorcert} an eviction
-tail randomized with known inclusion probabilities.  Once per-token scores are
-known exactly, as Perturbed Retrieval assumes, the twins agree on every weight
-and the remaining uncertainty is in the values, which sampling estimates at a
-cost independent of context length.  Our results explain why the guarantee
-cannot come from block summaries and a deterministic rule; they do not show that
-sampling is necessary when richer summaries are available.
-\end{remark}
+With only (centre, radius, count) in view, randomness saves at most a factor
+$1-2\delta$ in reads, whereas with every key and weight known Perturbed
+Retrieval~\cite{perturbedretrieval} needs only order
+$\varepsilon^{-2}\log(1/\delta)$ reads, independent of context length (and
+proves this optimal).  So the certified systems avoid the price of certainty
+because of the information they keep rather than because they sample (Remark~\ref{rem:richer} in Appendix~\ref{app:random} lists
+what each keeps).  Exact rejection sampling over the same block envelopes does
+not help either (Appendix~\ref{app:random}).
 
 \section{The best certified output: imputation}\label{sec:impute}
 
@@ -434,7 +387,7 @@ Let ball summaries hold, $S$ contain a token, and $r\ge\rho_j$ for every
 unfetched $j$; put $a=\norm qr/\tau$.  Write $E_{\mathrm{imp}}$ and $E_{\mathrm{sp}}$
 for the certified TV errors of centroid imputation and of the renormalized
 sparse output, and $\rad$ for the radius.  Then
-\begin{enumerate}[leftmargin=1.4em,label=(\alph*)]
+\begin{enumerate}[leftmargin=1.4em,label=(\alph*),itemsep=1pt]
   \item $E_{\mathrm{imp}}\le(1-e^{-a})\,E_{\mathrm{sp}}$ at every temperature, and
         the constant is sharp: for every $a\ge0$ and $\delta>0$ an explicit
         instance has
@@ -460,8 +413,8 @@ bound; parts (a)--(d) are ours.
 \paragraph{Cost.}  Imputation needs one mean key and one mean value vector per
 block: $1/b$ of the KV cache for $b$-token blocks ($1/32$ at $b=32$).  Per query,
 each unread block costs one extra $\exp$ of the centroid score (already computed
-to rank blocks) and one $d$-vector axpy, against order $b\cdot d$ work to read
-it, and it causes no memory reads of the unread block's keys or values.  Quest-style selectors store per-channel min/max rather than
+to rank blocks) and one $d$-vector axpy, against order $b\cdot d$ work and a
+memory read of its keys and values to read it.  Quest-style selectors store per-channel min/max rather than
 means~\cite{quest}, so they must add the two mean vectors per block; systems
 that already keep centroids and value sums, such as RetroInfer~\cite{retroinfer},
 have them.
@@ -472,14 +425,13 @@ We ran this check on Qwen2.5-1.5B (\texttt{experiments/impute\_vs\_drop.py}):
 post-RoPE queries, keys and values replayed in float64 for all 28 layers and all
 12 query heads (GQA, 2 KV heads), the last 64 decode positions of each prompt,
 $\tau=\sqrt{128}$.  The prefix is grouped into contiguous 32- or 64-token blocks
-or into 32 $k$-means groups per KV head; the 64-token decode tail is always read
-exactly, and groups are read greedily by the ball log-mass bound until $B\%$ of
-them are read.  Prompts: at 4k tokens, the 4 passkey prompts of the Qwen-4096
-fetch study plus 4 FineWeb-edu documents (86k records per grouping and budget);
-at 8k, 5 FineWeb-edu documents (54k records).  The replay matches a per-token
-reference to $10^{-15}$ (22--26\,s of machine time, peak VRAM 6.0\,GB).  Imputation returns exact attention
-on the fetched keys plus $m_j$ copies of each unfetched centre (each with the
-block's mean value); drop renormalizes on the fetched keys.
+or 32 $k$-means groups per KV head; the 64-token decode tail is always read, and
+groups are read greedily by the ball log-mass bound up to $B\%$ of them.  Prompts: at 4k, 4 passkey prompts of the Qwen-4096 fetch study and 4
+FineWeb-edu documents (86k records per grouping and budget); at 8k, 5
+FineWeb-edu documents (54k records).  The replay matches a per-token
+reference to $10^{-15}$ (22--26\,s of machine time, peak VRAM 6.0\,GB).  Impute
+and drop are as in \S\ref{sec:impute}, each imputed centre carrying the block's
+mean value.
 
 \begin{table}[t]
 \centering\small
@@ -507,25 +459,21 @@ kmeans32, 40\% & 0.22/0.037 & 0.195/0.024 & 0.21/0.037 & 0.18/0.014 & 0.11$\to$0
 \end{tabular}
 \end{table}
 
-\paragraph{Imputation beats dropping.}  Table~\ref{tab:impute}.  Imputation has
-lower output error than dropping on 94.5--95.4\% of records with contiguous
+\paragraph{Imputation beats dropping.}  Imputation has lower output error than
+dropping (Table~\ref{tab:impute}) on 94.5--95.4\% of records with contiguous
 blocks and 98.0--98.2\% with $k$-means groups.  With contiguous blocks it cuts
 the median error by 6--19\% (median per-record ratio 0.88--0.94) and block-level
 TV by 13--30\%; with $k$-means groups the cut is 19--29\% (ratio 0.73--0.81).  The
 gain shrinks as the budget grows.  At equal median error (interpolating linearly
 between budgets), imputing at 5\% matches dropping at about 9\% (contiguous) and
 10\% ($k$-means), and imputing at 10\% matches dropping at about 14\% and 16\%:
-1.4--2 times fewer reads.  At 8k the results match closely (kmeans32,
-10\%: median 0.22 for drop, 0.15 for impute, win 98.8\%).  The oracle-mass
-ablation is best overall, so the remaining gap is mass-estimation error.  The
-mass-only ablation has the lowest \emph{mean} error for contiguous blocks because
-shrinking toward zero helps the heavy tail, but its median is no better than
-dropping.  Means are dominated by a few layers with small output norm (layer 4
-has median relative error above 1), so medians are the fairer summary.
+1.4--2 times fewer reads.  The oracle-mass ablation is best overall, so the
+remaining gap is mass-estimation error; Appendix~\ref{app:realcheck} gives the
+8k results and the other ablation.
 
 \paragraph{Certificates are sound and vacuous.}  Every certificate held on every
-record: the ball bound $U/(Z_S+U)$ for dropping, and the two imputation bounds
-of Theorem~\ref{thm:impute}(c) on token-level TV.  All were vacuous: the median
+record (the ball bound $U/(Z_S+U)$ for dropping, the two bounds of
+Theorem~\ref{thm:impute}(c) for imputation) and all were vacuous: the median
 and 10th percentile are $1.0$, and fewer than 0.3\% of records are below $0.5$
 at any budget.  The median query norm is 21.5, so $a=\norm qr/\tau\approx25$ and
 $\tanh(a/2)=1$ to machine precision.
@@ -534,14 +482,12 @@ $\tanh(a/2)=1$ to machine precision.
 $2\norm q\rho/\tau$ has median 55 with the median block radius (69 with the
 maximum radius) and 1st percentile 25, while the onset
 $\log(1/x^\ast_k)$ of Corollary~\ref{cor:window} is 5.3 at $k=126$ groups and 6.0
-at $k=254$.  So at every head's measured radii and query norms, in every layer, the
-window is nonempty for 100\% of (head, query) pairs, with a margin of about
-5--10$\times$.  This does not mean the real caches are
+at $k=254$.  So in every layer the window is nonempty for 100\% of (head, query) pairs,
+with a margin of about 5--10$\times$.  This does not mean the real caches are
 the twin instance; it means ball summaries at these radii cannot separate the
-real cache from caches on which every certified deterministic output must read every block,
-and the measured certificates are vacuous accordingly.  Limits of this check:
-the budget counts prefix groups only (the tail is always read) and no sink token
-is pinned.
+real cache from caches on which every certified deterministic output must read
+every block, hence the vacuous certificates.  The budget counts prefix
+groups only, and no sink token is pinned.
 
 \subsection{End-to-end: perplexity and retrieval}\label{sec:e2e}
 
@@ -552,11 +498,10 @@ window of 64--95 tokens (block aligned) and the best $B\%$ of the earlier groups
 by the ball log-mass bound.  Groups are contiguous 32-token blocks, or $k$-means
 clusters of mean size 32 over the always-prefix keys of each KV head (post-RoPE,
 10 Lloyd iterations; the rest of the prefix stays in blocks).  Perplexity is
-scored on the second half of FineWeb-edu documents: 40 documents at 4k tokens
-and 20 at 8k for Qwen2.5-1.5B-Instruct, 40 at 4k for SmolLM2-1.7B, and 15 at 4k
-for OLMo-2-7B (8-bit weights).  Intervals are paired bootstrap 95\% intervals
-over documents.  At $B=100\%$ both rules equal full attention exactly.  The
-runs took about 60 GPU-minutes in total, peak VRAM 9.5\,GB.
+scored on the second half of FineWeb-edu documents (Qwen2.5-1.5B-Instruct: 40
+at 4k, 20 at 8k; SmolLM2-1.7B: 40 at 4k; OLMo-2-7B, 8-bit: 15 at 4k).  At
+$B=100\%$ both rules equal full attention exactly.  The runs took about 60
+GPU-minutes, peak VRAM 9.5\,GB.
 
 \begin{table}[t]
 \centering\small
@@ -582,163 +527,69 @@ OLMo-2-7B, blocks & -- & $-0.12$ [$-0.55$, $0.10$] & $-0.04$ [$-0.15$, $0.03$] &
 
 Table~\ref{tab:e2e}.  With contiguous blocks, imputation does not lower
 perplexity: every interval on Qwen (4k and 8k) and on OLMo-2-7B contains zero,
-and on SmolLM2 imputation is worse at $B=5\%$.  With $k$-means groups, the
-grouping RetroInfer uses, it helps on Qwen at every budget, with intervals that
-exclude zero, recovering 11--21\% of the drop-to-full gap.  On SmolLM2 with
+and on SmolLM2 imputation is worse at $B=5\%$.  With $k$-means groups (RetroInfer's
+grouping) it helps on Qwen at every budget, with intervals that exclude zero,
+recovering 11--21\% of the drop-to-full gap.  On SmolLM2 with
 $k$-means the large gain is an artefact of dropping, explained under the table.
-That case is also a warning about summaries: a cluster's centre and radius can
-hide the few keys that carry most of the mass, which is the twin phenomenon on a
-real cache.
+It is the twin phenomenon on a real cache: a cluster's centre and radius can
+hide the few keys that carry most of the mass.
 
 The per-head error predicts the direction but not the size.  Across the 22
-(model, grouping, budget) configurations, the per-head error reduction measured
-in the same forward passes and the per-token NLL gain have Spearman
+(model, grouping, budget) configurations, the per-head error reduction (same
+forward passes) and the per-token NLL gain have Spearman
 $\rho=0.74$ (permutation $p<10^{-4}$); $\rho=0.53$ ($p=0.02$) without the
 SmolLM2 $k$-means rows, and $\rho=0.49$ ($p=0.08$) for blocks alone.  On Qwen with
 blocks, imputation cuts per-head error by 16--23\% and wins on 95\% of
 (head, position) pairs, yet the perplexity change is indistinguishable from
-zero.  Passkey retrieval at 8k (50 prompts, exact McNemar test per budget, the
-same prompts at every budget) improves on Qwen at $B=5\%$ (24\% against 8\%,
+zero.  Passkey retrieval at 8k (50 prompts, the same at every budget, exact
+McNemar test per budget) improves on Qwen at $B=5\%$ (24\% against 8\%,
 $p=0.008$) and $B=20\%$ (80\% against 64\%, $p=0.008$), and not on SmolLM2
-($p=1.0$ at every budget).  The limits of this evaluation are listed in
-\S\ref{sec:limits}.
-
-\section{Instance-optimal stopping in practice}\label{sec:stop}
-
-\begin{theorem}[Instance optimality of the mass stop]\label{thm:massstop}
-Fix a visiting order of blocks.  On ball summaries, let the safe-prefix stop halt
-at the first prefix $S$ with a fetched token and
-$U(S)/(Z_S+U(S))\le\varepsilon$.  It is sound, and any sound rule that visits
-blocks in the same order and stops after $r$ blocks on a consistent cache has
-the safe-prefix stop index $\le r$.  The same holds against the closed-form
-price-model certificates, and with the exact-mean bound of
-Theorem~\ref{thm:exactmean}.
-\end{theorem}
-Optimality is among rules that share the order and choose only when to stop,
-weaker than Fagin--Lotem--Naor instance optimality~\cite{fagin2003}; the
-general form needs only that the summary bound be attained.
-
-\begin{theorem}[The stop test inside FlashAttention-2]\label{thm:online}
-Run the online softmax recurrence~\cite{milakov2018,flashattention2} over any
-order and split of disjoint tiles with nonempty union $S$, keeping the running
-maximum $m$, normalizer $l$ and accumulator $o$.  Then $l=e^{-m}Z_S$ and
-$l^{-1}o=o_S$.  For $U\ge0$ and $\varepsilon<1$ the test
-\begin{equation}
-  U e^{-m}\le\frac{\varepsilon}{1-\varepsilon}\,l
-\end{equation}
-is equivalent to $U/(Z_S+U)\le\varepsilon$, and when it holds it bounds the TV and
-output errors as in Theorem~\ref{thm:sparse}.
-\end{theorem}
-The online identity is classical; new is that the certified stop needs no extra
-pass and no state beyond $(m,l)$ and a summary bound on the unprocessed tiles.
-The fully masked case $S=\emptyset$ is undefined, matching real kernels' NaN.
-
-Per-block whitening can only tighten the ball bound, and RoPE blocks admit a
-mass certificate around a single rotated centroid
-(Theorem~\ref{thm:rope}, Appendix~\ref{app:deferred}).
+($p=1.0$ at every budget).
 
 \section{Related work}\label{sec:related}
 
-\paragraph{Certification.}  Radius of information, central and interpolatory
-algorithms (IBC~\cite{traub1988ibc,traub1992perspectives}), threshold
-algorithms~\cite{fagin2003} and the fixed-order adversary~\cite{dechter1985}
-are discussed in the introduction.  The online softmax~\cite{milakov2018} is the
+\paragraph{Certification.}  IBC, threshold algorithms and the fixed-order
+adversary are discussed in \S\ref{sec:intro}.  The online softmax~\cite{milakov2018} is the
 core of FlashAttention-2~\cite{flashattention2}; the $\tanh$ bound is
 Birkhoff--Hilbert contraction~\cite{birkhoff1957,bushell1973}.  Kernel-sum and
 vocabulary-softmax prior work is in Appendix~\ref{sec:transfer}.
 
-\paragraph{Certified and bounded KV compression.}  Table~\ref{tab:certcompare}
-compares the closest work.  Error Certificates~\cite{errorcert} proves that no
-estimator built from what a deterministic, value-blind eviction rule retains can
-consistently track its own error (a non-identifiability result with no rate or
-constant) and replaces the deterministic tail with Poisson sampling.
-vAttention~\cite{vattention} combines deterministic sinks, local and predicted
-top-$k$ tokens with uniform sampling and gives a relative-$L_2$
-$(\varepsilon,\delta)$ guarantee whose budget relies on a CLT approximation.
-VerKV~\cite{verkv} keeps a 2-bit token sketch and a prefill Poisson sample and
-fetches from CPU when its certificate fails; its guarantee assumes an exact
-sketch.  Perturbed Retrieval~\cite{perturbedretrieval} perturbs scores with
-exponential noise, reads $O(\varepsilon^{-2}\log(1/\delta))$ values independent
-of context length, and proves a matching lower bound for algorithms that know
-every key and weight.  RefineKV~\cite{refinekv} derives a deterministic upper
-bound on the $L_2$ output error of cluster-mean approximation from per-cluster
-logit-deviation bounds and uses it as a heuristic expansion criterion; it gives
-no lower bound.  Our results are complementary: they show that a deterministic
-bound of RefineKV's kind cannot be made useful from block summaries on
-worst-case caches, and explain why the systems above change the guarantee type
-and keep per-token information (\S\ref{sec:determinism}).  Separately, AfterMath~\cite{aftermath} argues that
-matching the attention output is too narrow a target for KV compression and
-fits whole decoder-block outputs instead, which is consistent with our
-end-to-end finding (\S\ref{sec:e2e}).
+\paragraph{Certified and bounded KV compression.}  Error Certificates~\cite{errorcert} proves a non-identifiability result
+for deterministic, value-blind eviction (no rate or constant) and samples the
+tail; vAttention~\cite{vattention}, VerKV~\cite{verkv} and Perturbed
+Retrieval~\cite{perturbedretrieval} give $(\varepsilon,\delta)$ guarantees, the
+last with a matching lower bound when every key and weight is known;
+RefineKV~\cite{refinekv} uses a deterministic $L_2$ upper bound on cluster-mean
+approximation as a heuristic expansion criterion, with no lower bound.  Our
+results are complementary: a deterministic bound of RefineKV's kind cannot be
+made useful from block summaries on worst-case caches, and the systems above
+change the guarantee type and keep per-token information
+(\S\ref{sec:determinism}).  AfterMath~\cite{aftermath} argues that matching
+the attention output is too narrow a target for KV compression, which is
+consistent with our end-to-end finding (\S\ref{sec:e2e}).
 
-\begin{table}[t]
-\centering\small
-\caption{Certified or bounded KV compression.  ``Lower bound'' is the class of
-rules a lower or impossibility result covers; ``exact constant'' is whether that
-result is tight with an explicit constant.}
-\label{tab:certcompare}
-\setlength{\tabcolsep}{3pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lllll@{}}
-\toprule
-Work & Guarantee & Lower bound for & Exact const. & Real models\\
-\midrule
-Error Cert.~\cite{errorcert} & randomized certificate & deterministic eviction (no rate) & no & yes, 1.5--32B\\
-vAttention~\cite{vattention} & $(\varepsilon,\delta)$, CLT budget & none & no & yes, 7--8B\\
-VerKV~\cite{verkv} & $(\varepsilon,\delta)$, exact sketch & none & no & yes, 4--9B\\
-Perturbed Retr.~\cite{perturbedretrieval} & $(\varepsilon,\delta)$ & randomized, keys known & up to constants & yes, 7--8B\\
-RefineKV~\cite{refinekv} & deterministic upper bound & none & no & yes, 7--14B\\
-This paper & none (lower bound) & every deterministic summary rule & yes & radii of 1.5B; e2e 1.5--1.7B\\
-\bottomrule
-\end{tabular}}
-\end{table}
-
-\paragraph{KV-cache compression and sparse attention.}
-H2O~\cite{h2o} keeps heavy hitters by cumulative attention;
-SnapKV~\cite{snapkv} scores with an observation window;
-StreamingLLM~\cite{streamingllm} keeps sinks and a recent window;
-TOVA~\cite{tova} keeps top attention states; PyramidKV~\cite{pyramidkv}
-allocates budgets across layers; Compactor~\cite{compactor} uses approximate
-leverage scores.  These are empirical methods without a worst-case query
-guarantee.  KVMerger~\cite{kvmerger} merges similar keys; KeepKV~\cite{keepkv}
-records merge counts and adjusts weights (the closest count correction);
-SelKV~\cite{selkv} applies an attention-ratio logit bias; CORE~\cite{core}
-factorizes eviction error and uses mass-preserving writes with a four-term
-certificate.  VeriCache~\cite{vericache} drafts with compressed KV and verifies against the
-full cache.  Behavior-Preserving~\cite{behaviorpreserving} scores evictions by
-KL to the full-cache next-token distribution.
-
-Block-sparse attention is the other closest line.  Quest~\cite{quest} scores
-blocks with query-aware bounds and keeps a fixed top-$k$; InfLLM~\cite{infllm}
-selects a small working set from offloaded blocks by representative scores;
-RetrievalAttention~\cite{retrievalattention} retrieves KV vectors with an index
-and reports that static clustering degrades on out-of-distribution queries;
-Twilight~\cite{twilight} uses hierarchical top-$p$ pruning with adaptive
-per-query budgets; Tactic~\cite{tactic} clusters keys and fetches to a
-cumulative-attention target; Double-P~\cite{doublep} runs hierarchical top-$p$
-with size-weighted centroids; RetroInfer~\cite{retroinfer} keeps per-cluster
-centroids and value sums for accuracy-bounded estimation.  Attention
-Matching~\cite{attnmatching} fits compacted (key, value, scalar bias) slots to
-match attention.  A logit gap growing like $\log n$ is needed to keep softmax
-concentrated~\cite{sparsegeneralization}.  The count/mass correction is ToMe's
-proportional attention~\cite{tome}.  A close reading is in
-\texttt{paper/related\_work.md}.
+\paragraph{KV-cache compression and sparse attention.}  The eviction and
+merging methods H2O, SnapKV, StreamingLLM, KVMerger, KeepKV and others, and
+the block-sparse or index-based selectors Quest, InfLLM, RetrievalAttention,
+Twilight, Tactic, Double-P and RetroInfer give no worst-case query guarantee
+from block summaries; the count/mass correction is ToMe's proportional
+attention~\cite{tome}.  Appendix~\ref{app:related} surveys these methods and
+compares the certified systems in detail (Table~\ref{tab:certcompare}).
 
 \section{Limitations}\label{sec:limits}
 
-\begin{itemize}[leftmargin=1.4em]
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
   \item The lower bounds are about deterministic rules on explicit
         worst-case instances: equal summaries, equal counts, and for exact means
         a direction $w\perp q$.  They say no deterministic summary-only
-        certificate can do better on those caches and do not predict the rate
-        on real caches.  The randomized bound of
-        Theorem~\ref{rem:random} is also worst case and does not cover
-        distributional guarantees.  The dual-tree and heterogeneous-node
-        results are exact characterizations, but the Gaussian windows assume
-        equidistant centres.
-  \item Instance optimality (Theorem~\ref{thm:massstop}) is among rules that
-        share the visiting order; full Fagin--Lotem--Naor instance optimality
-        over orders is not claimed.
+        certificate can do better on those caches and do not describe typical
+        caches or predict the rate on real ones.  The randomized bound of
+        Theorem~\ref{rem:random} is also worst case (failure probability
+        $\delta$ on every family cache) and does not cover distributional
+        guarantees.  Instance optimality (Theorem~\ref{thm:massstop}) is among
+        rules that share the visiting order; full Fagin--Lotem--Naor instance
+        optimality over orders is not claimed.  Appendix~\ref{sec:transfer}
+        states the assumptions of the transfer results.
   \item The impute-vs-drop check (\S\ref{sec:realcheck}) covers one model,
         13 prompts and attention-output error; the end-to-end evaluation
         (\S\ref{sec:e2e}) covers three 1.5--7B models at 4k and 8k tokens, 15--40
@@ -748,25 +599,19 @@ proportional attention~\cite{tome}.  A close reading is in
   \item All read fractions are work, not latency: there is no fused kernel and
         no bandwidth model.  The earlier GPT-2/Qwen measurements
         (Appendix~\ref{app:earlier}) are small (10 prompts, a few heads) and
-        carry their own caveats there: patience overshoots on GPT-2 at 0.20,
-        the score-gap rule does not transfer to test, and the learned-slot
-        ceiling is a diagnostic, not a method.
+        carry their own caveats, listed there.
 \end{itemize}
 
 \section{Conclusion}
 
-Block summaries see a cache only up to its twins, and the best a deterministic
-rule can certify is the radius of the twin set.  For attention the radius has
-a closed form on the hard instance, the instance exists at the measured radii
-and query norms of every head of Qwen2.5-1.5B, and the certificates we measured
-there are sound but vacuous.  A deterministic guarantee therefore needs
-summaries that separate twins rather than tighter bounds on the same radii, and
-on our instance randomness without per-token information does not help at small
-failure probability.  Within the deterministic limit, imputation certifies
-better than dropping at every temperature, and the safe-prefix stop is instance
-optimal at one comparison per tile in FlashAttention-2.  End to end, imputation
-lowers perplexity with $k$-means groups on Qwen2.5-1.5B but not with contiguous
-blocks.
+Block summaries see a cache only up to its twins, so the best a deterministic
+rule can certify is the twin radius.  The hard instance exists at every head's
+measured radii in Qwen2.5-1.5B, where the certificates are sound but vacuous,
+and randomness without per-token information does not help at small failure
+probability: a guarantee needs summaries that separate twins, not tighter
+bounds on the same radii.  Within the limit, imputation certifies better than
+dropping at every temperature; end to end it lowers perplexity with $k$-means
+groups on Qwen2.5-1.5B but not with contiguous blocks.
 
 \appendix
 \section{Theorem-to-Lean map}\label{app:lean}
@@ -827,6 +672,29 @@ axioms.  The development uses no \texttt{sorry}, \texttt{admit}, custom
 \texttt{axiom}, or \texttt{native\_decide}.
 
 \section{Deferred statements and proof notes}\label{app:deferred}
+
+\paragraph{Theorem~\ref{thm:exact}, parts (b)--(d).}  On the instance of
+\S\ref{sec:price}:
+\begin{enumerate}[leftmargin=1.4em,label=(\alph*),itemsep=1pt]
+\setcounter{enumi}{1}
+  \item For any $m\ge1$ and $k\ge3$, $r^\ast$ is again the minimax error at the
+        fetched set of part (a); for $k=2$ it is exact iff a one-step condition holds, which is
+        automatic when $x\le\sqrt5-2$.
+  \item For every nonempty $S$ the minimax error is
+        $\frac12\max_a\bigl[\frac{aU}{D_a}-\frac{aL}{D_{n-a}}\bigr]$, a maximum over
+        complementary vertex-twin pairs, so the radius is exactly half the
+        information diameter.  The minimizer is a reweighted sparse softmax plus
+        a constant mass on each unfetched token.
+  \item If the heavy block is unfetched the price is worse: with $m=1$ the
+        minimax error is $\frac12\bigl(\frac1{1+(k-1)x}-\frac1k\bigr)$, and with
+        $m\ge2$ it tends to $1/2$ as $\tau\to0$.  No estimator certifies anything
+        nontrivial without reading the heavy block.
+\end{enumerate}
+
+\paragraph{Box summaries (Theorem~\ref{thm:sandwich}).}  If every key of $C$
+lies in the box $[k_{\min},k_{\max}]$, then
+$\sum_{i\in C}e^{\inner q{k_i}}\le|C|e^{\sum_j\max(q_jk_{\min,j},q_jk_{\max,j})}$.
+This box form is Quest's certificate~\cite{quest}.
 
 \paragraph{Proof of Theorem~\ref{thm:anyoutput}.}  Apply radius $\ge$
 diameter$/2$ (Proposition~\ref{prop:raddiam}) to an explicit twin pair: if
@@ -892,12 +760,183 @@ $\tanh(R\rho/2)$.  This construction is described here but is not itself a Lean
 theorem; the formal sharpness result is the abstract softmax lemma.
 
 
+\section{Real-model check: further details}\label{app:realcheck}
+
+At 8k tokens the results of \S\ref{sec:realcheck} match the 4k results closely
+(kmeans32, 10\%: median 0.22 for drop, 0.15 for impute, win 98.8\%).  The
+mass-only ablation of Table~\ref{tab:impute} has the lowest \emph{mean} error
+for contiguous blocks because shrinking toward zero helps the heavy tail, but
+its median is no better than dropping.  Means are dominated by a few layers
+with small output norm (layer 4 has median relative error above 1), so medians
+are the fairer summary.
+
+\section{Instance-optimal stopping in practice}\label{sec:stop}
+
+This appendix states the stopping results that \S\ref{sec:price} relies on.
+
+\begin{theorem}[Instance optimality of the mass stop]\label{thm:massstop}
+Fix a visiting order of blocks.  On ball summaries, let the safe-prefix stop halt
+at the first prefix $S$ with a fetched token and
+$U(S)/(Z_S+U(S))\le\varepsilon$.  It is sound, and any sound rule that visits
+blocks in the same order and stops after $r$ blocks on a consistent cache has
+the safe-prefix stop index $\le r$.  The same holds against the closed-form
+price-model certificates, and with the exact-mean bound of
+Theorem~\ref{thm:exactmean}.
+\end{theorem}
+Optimality is among rules that share the order and choose only when to stop,
+weaker than Fagin--Lotem--Naor instance optimality~\cite{fagin2003}; the
+general form needs only that the summary bound be attained.
+
+\begin{theorem}[The stop test inside FlashAttention-2]\label{thm:online}
+Run the online softmax recurrence~\cite{milakov2018,flashattention2} over any
+order and split of disjoint tiles with nonempty union $S$, keeping the running
+maximum $m$, normalizer $l$ and accumulator $o$.  Then $l=e^{-m}Z_S$ and
+$l^{-1}o=o_S$.  For $U\ge0$ and $\varepsilon<1$ the test
+\begin{equation}
+  U e^{-m}\le\frac{\varepsilon}{1-\varepsilon}\,l
+\end{equation}
+is equivalent to $U/(Z_S+U)\le\varepsilon$, and when it holds it bounds the TV and
+output errors as in Theorem~\ref{thm:sparse}.
+\end{theorem}
+The online identity is classical; new is that the certified stop needs no extra
+pass and no state beyond $(m,l)$ and a summary bound on the unprocessed tiles.
+The fully masked case $S=\emptyset$ is undefined, matching real kernels' NaN.
+
+Per-block whitening can only tighten the ball bound, and RoPE blocks admit a
+mass certificate around a single rotated centroid
+(Theorem~\ref{thm:rope}, Appendix~\ref{app:deferred}).
+
+\section{Randomized reads: proof and remarks}\label{app:random}
+
+\begin{proof}[Proof sketch of Theorem~\ref{rem:random}]
+This is Nisan's block-sensitivity argument~\cite{nisan1989,buhrman2002}
+(equivalently Yao's principle~\cite{yao1977}, as Fagin, Lotem and Naor use it
+for zero-error rules~\cite{fagin2003}) applied to our twin family.  The twin
+$K_j$ differs from $K$ only on block $j$, and their full softmaxes are at TV
+distance at least $2r^\ast>2\varepsilon$ (the pairs of
+Theorem~\ref{thm:anyoutput}).  Fix a seed $\omega$ whose run on $K$ does not read
+block $j$.  The run on $K_j$ sees the same summaries and fetched keys, so it is
+the same run with the same output, and by the triangle inequality that output
+fails on $K$ or on $K_j$.  Hence $\Pr[j\text{ unread}]\le\Pr[\text{fail on }K]
++\Pr[\text{fail on }K_j]\le2\delta$, and summing over $j$ gives (a).  For (b),
+a seed that stops at a proper set fails on one of the $k+1$ caches (the
+deterministic Theorem~\ref{thm:anyoutput}), and the union bound over the family
+gives $\Pr[\text{proper}]\le(k+1)\delta$.
+\end{proof}
+For the family-only hypothesis of Theorem~\ref{rem:random} the constant $k+1$ in (b) is attained (with probability
+$\delta$ each: skip block $1$ and output the target of $K_1$; for each $j$, skip
+block $j$ and output the target of $K$ when the fetched blocks match $K$;
+otherwise read everything); this construction is not formalized.
+
+An exact rejection sampler over
+the same block envelopes, as in A* sampling~\cite{maddison2014}, does not help
+either: with block $0$ fetched, each draw opens an unread block with probability
+equal to the certificate value $U/(Z_S+U)$, which is $(k-1)/k$ on the instance.
+
+\begin{remark}[What the certified systems add]\label{rem:richer}
+Each certified system keeps information beyond ball summaries
+(\S\ref{sec:related}): VerKV~\cite{verkv} a token-level 2-bit sketch of the
+weights and a Poisson sample chosen at prefill; Perturbed
+Retrieval~\cite{perturbedretrieval} every key and weight, sampling values;
+vAttention~\cite{vattention} sinks, a local window and predicted top-$k$ tokens,
+sampling the rest uniformly; Error Certificates~\cite{errorcert} an eviction
+tail randomized with known inclusion probabilities.  Once per-token scores are
+known exactly, as Perturbed Retrieval assumes, the twins agree on every weight
+and the remaining uncertainty is in the values, which sampling estimates at a
+cost independent of context length.  Our results explain why the guarantee
+cannot come from block summaries and a deterministic rule; they do not show that
+sampling is necessary when richer summaries are available.
+\end{remark}
+
+\section{Extended related work}\label{app:related}
+
+\paragraph{Certified and bounded KV compression.}  Table~\ref{tab:certcompare}
+compares the closest work.  Error Certificates~\cite{errorcert} proves that no
+estimator built from what a deterministic, value-blind eviction rule retains can
+consistently track its own error (a non-identifiability result with no rate or
+constant) and replaces the deterministic tail with Poisson sampling.
+vAttention~\cite{vattention} combines deterministic sinks, local and predicted
+top-$k$ tokens with uniform sampling and gives a relative-$L_2$
+$(\varepsilon,\delta)$ guarantee whose budget relies on a CLT approximation.
+VerKV~\cite{verkv} keeps a 2-bit token sketch and a prefill Poisson sample and
+fetches from CPU when its certificate fails; its guarantee assumes an exact
+sketch.  Perturbed Retrieval~\cite{perturbedretrieval} perturbs scores with
+exponential noise, reads $O(\varepsilon^{-2}\log(1/\delta))$ values independent
+of context length, and proves a matching lower bound for algorithms that know
+every key and weight.  RefineKV~\cite{refinekv} derives a deterministic upper
+bound on the $L_2$ output error of cluster-mean approximation from per-cluster
+logit-deviation bounds and uses it as a heuristic expansion criterion; it gives
+no lower bound.  Our results are complementary: they show that a deterministic
+bound of RefineKV's kind cannot be made useful from block summaries on
+worst-case caches, and explain why the systems above change the guarantee type
+and keep per-token information (\S\ref{sec:determinism}).  Separately, AfterMath~\cite{aftermath} argues that
+matching the attention output is too narrow a target for KV compression and
+fits whole decoder-block outputs instead, which is consistent with our
+end-to-end finding (\S\ref{sec:e2e}).
+
+
+\begin{table}[t]
+\centering\small
+\caption{Certified or bounded KV compression.  ``Lower bound'' is the class of
+rules a lower or impossibility result covers; ``exact constant'' is whether that
+result is tight with an explicit constant.}
+\label{tab:certcompare}
+\setlength{\tabcolsep}{3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Work & Guarantee & Lower bound for & Exact const. & Real models\\
+\midrule
+Error Cert.~\cite{errorcert} & randomized certificate & deterministic eviction (no rate) & no & yes, 1.5--32B\\
+vAttention~\cite{vattention} & $(\varepsilon,\delta)$, CLT budget & none & no & yes, 7--8B\\
+VerKV~\cite{verkv} & $(\varepsilon,\delta)$, exact sketch & none & no & yes, 4--9B\\
+Perturbed Retr.~\cite{perturbedretrieval} & $(\varepsilon,\delta)$ & randomized, keys known & up to constants & yes, 7--8B\\
+RefineKV~\cite{refinekv} & deterministic upper bound & none & no & yes, 7--14B\\
+This paper & none (lower bound) & every deterministic summary rule & yes & radii of 1.5B; e2e 1.5--1.7B\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{KV-cache compression and sparse attention.}
+H2O~\cite{h2o} keeps heavy hitters by cumulative attention;
+SnapKV~\cite{snapkv} scores with an observation window;
+StreamingLLM~\cite{streamingllm} keeps sinks and a recent window;
+TOVA~\cite{tova} keeps top attention states; PyramidKV~\cite{pyramidkv}
+allocates budgets across layers; Compactor~\cite{compactor} uses approximate
+leverage scores.  These are empirical methods without a worst-case query
+guarantee.  KVMerger~\cite{kvmerger} merges similar keys; KeepKV~\cite{keepkv}
+records merge counts and adjusts weights (the closest count correction);
+SelKV~\cite{selkv} applies an attention-ratio logit bias; CORE~\cite{core}
+factorizes eviction error and uses mass-preserving writes with a four-term
+certificate.  VeriCache~\cite{vericache} drafts with compressed KV and verifies against the
+full cache.  Behavior-Preserving~\cite{behaviorpreserving} scores evictions by
+KL to the full-cache next-token distribution.
+
+Block-sparse attention is the other closest line.  Quest~\cite{quest} scores
+blocks with query-aware bounds and keeps a fixed top-$k$; InfLLM~\cite{infllm}
+selects a small working set from offloaded blocks by representative scores;
+RetrievalAttention~\cite{retrievalattention} retrieves KV vectors with an index
+and reports that static clustering degrades on out-of-distribution queries;
+Twilight~\cite{twilight} uses hierarchical top-$p$ pruning with adaptive
+per-query budgets; Tactic~\cite{tactic} clusters keys and fetches to a
+cumulative-attention target; Double-P~\cite{doublep} runs hierarchical top-$p$
+with size-weighted centroids; RetroInfer~\cite{retroinfer} keeps per-cluster
+centroids and value sums for accuracy-bounded estimation.  Attention
+Matching~\cite{attnmatching} fits compacted (key, value, scalar bias) slots to
+match attention.  A logit gap growing like $\log n$ is needed to keep softmax
+concentrated~\cite{sparsegeneralization}.  The count/mass correction is ToMe's
+proportional attention~\cite{tome}.  A close reading is in
+\texttt{paper/related\_work.md}.
+
+
 \bibliographystyle{plain}
 \bibliography{refs}
 
 \section{Transfer: Gibbs sums under node summaries}\label{sec:transfer}
 
-Nothing above uses that the weights are attention.  Let a tree of nodes each
+Nothing above uses that the weights are attention.  The dual-tree and
+heterogeneous-node results below are exact characterizations, but the Gaussian
+windows assume equidistant centres.  Let a tree of nodes each
 carry a summary from which an admissible per-point weight range is known, and let
 $N_j$ and $F_j$ be the largest and smallest masses of node $j$ consistent with its
 summary and $M_j$ its actual mass.
@@ -945,7 +984,10 @@ al.'s constants or convergence theorem.
 
 \section{Earlier measurements}\label{app:earlier}
 The measurements below come from the earlier version of this work. They are kept
-for completeness; the main text needs only \S\ref{sec:realcheck}.
+for completeness; the main text needs only \S\ref{sec:realcheck}.  They are
+small (10 prompts, a few heads) and carry their own caveats: patience
+overshoots on GPT-2 at 0.20, the score-gap rule does not transfer to test, and
+the learned-slot ceiling is a diagnostic, not a method.
 
 \subsection{Reference implementation and synthetic benchmark}\label{sec:synthetic}
 

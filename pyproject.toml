@@ -5,13 +5,21 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "taugap"
 version = "0.1.0"
-description = "Lean proofs and measurements for KV-cache gaps"
+description = "Certified sparse attention from block summaries: certify, impute and drop, with Lean proofs of the price of certainty"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Taimur Hasan" }]
 requires-python = ">=3.12"
 # The taugap package needs only numpy; torch is optional (`taugap.impute_torch`).
 dependencies = [
     "numpy==2.5.5",
 ]
+
+[project.urls]
+Homepage = "https://github.com/tshasan/taugap"
+Repository = "https://github.com/tshasan/taugap"
+Issues = "https://github.com/tshasan/taugap/issues"
 
 [project.optional-dependencies]
 # Local development only; the CPU checks use the Nix dev shell.
