@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>kv-gap: eviction, merging, and the count bias</title>
+<title>taugap: eviction, merging, and the count bias</title>
 <style>
   :root {
     --ink: #1d2433;
@@ -54,7 +54,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>kv-gap</h1>
+  <h1>taugap</h1>
   <p>Eviction scores the past; merging rewrites it. Drag the query, change the query norm
      <code>R</code>, the cluster radius <code>ρ</code>, or the number of slots. The right panel
      compares the realized total-variation error with the bound <code>tanh(Rρ/2)</code>.</p>
@@ -72,8 +72,8 @@
       </div>
       <p class="note">Reps are fixed; keys sit at distance <code>ρ</code> around their rep.
          The exact attention uses the actual key vectors, so the shaded disks are a valid
-         certificate radius. The eviction mode drops the <code>B</code> lowest prefix-attention
-         keys.</p>
+         certificate radius. The eviction mode keeps the <code>B</code> highest prefix-attention
+         keys and drops the rest.</p>
     </div>
 
     <div class="card controls">
@@ -293,8 +293,10 @@
     kctx.stroke();
     kctx.setLineDash([]);
 
-    // query
-    const qScale = Math.min(state.R, 2.6) / Math.max(1e-9, norm(scene.q));
+    // query: map R in [0, 5] to an arrow length in [0, 1.05 * scale] so the tip
+    // stays on the canvas even at the largest R.
+    const qLen = (clamp(state.R, 0, 5) / 5) * 1.05;
+    const qScale = qLen / Math.max(1e-9, norm(scene.q));
     const qTip = [scene.q[0] * qScale, scene.q[1] * qScale];
     const [qx, qy] = toScreen(qTip);
     kctx.strokeStyle = "#e07a2f";

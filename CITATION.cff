@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below. It has not been peer reviewed."
+title: "The Price of Certainty in Sparse Attention: Block Summaries Cannot Certify, With or Without Randomness"
+authors:
+  - family-names: Hasan
+    given-names: Taimur
+type: software
+version: 0.1.0
+license: Apache-2.0
+repository-code: "https://github.com/tshasan/taugap"
+keywords:
+  - KV cache
+  - attention
+  - token merging
+  - sparse attention
+  - Lean 4
+  - formal verification
+preferred-citation:
+  type: article
+  title: "The Price of Certainty in Sparse Attention: Block Summaries Cannot Certify, With or Without Randomness"
+  authors:
+    - family-names: Hasan
+      given-names: Taimur
+  year: 2026
+  notes: "Technical note. Not peer reviewed."
