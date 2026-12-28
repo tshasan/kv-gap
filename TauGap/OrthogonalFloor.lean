@@ -1,12 +1,12 @@
-import KvGap.Basic
+import TauGap.Basic
 
 /-!
-# KvGap.OrthogonalFloor
+# TauGap.OrthogonalFloor
 
 Worst-case eviction and covering-radius floors for orthonormal keys.
 -/
 
-namespace KvGap
+namespace TauGap
 
 open Finset
 open scoped BigOperators
@@ -56,15 +56,18 @@ private theorem orthonormal_sum_exp {B d : ℕ}
 
 theorem orthogonal_eviction_floor (B d : ℕ) (_hd : B + 1 ≤ d)
     (k : Fin (B + 1) → EuclideanSpace ℝ (Fin d)) (hk : Orthonormal ℝ k)
-    (S : Finset (Fin (B + 1))) (hS : S.Nonempty) (hScard : S.card ≤ B)
+    (S : Finset (Fin (B + 1))) (hScard : S.card ≤ B)
     {R : ℝ} (hR : 0 < R) :
     ∃ (iStar : Fin (B + 1)) (q : EuclideanSpace ℝ (Fin d)),
       iStar ∉ S ∧ ‖q‖ = R ∧
       softmaxDist (fun j => Real.exp (inner ℝ q (k j))) iStar =
         Real.exp R / (Real.exp R + (B : ℝ)) ∧
-      softmaxDist (fun j => Real.exp (inner ℝ q (k j))) iStar ≤
-        tvDist (softmaxDist (fun j => Real.exp (inner ℝ q (k j))))
-          (fun j => if j ∈ S then 1 / (S.card : ℝ) else 0) := by
+      ∀ r : Fin (B + 1) → ℝ,
+        (∀ j, 0 ≤ r j) →
+        (∑ j, r j = 1) →
+        (∀ j, j ∉ S → r j = 0) →
+        softmaxDist (fun j => Real.exp (inner ℝ q (k j))) iStar ≤
+          tvDist (softmaxDist (fun j => Real.exp (inner ℝ q (k j)))) r := by
   have hcard : S.card < (Finset.univ : Finset (Fin (B + 1))).card := by
     simp
     omega
@@ -72,14 +75,6 @@ theorem orthogonal_eviction_floor (B d : ℕ) (_hd : B + 1 ≤ d)
     Finset.exists_mem_notMem_of_card_lt_card (s := S) (t := Finset.univ) hcard
   let q : EuclideanSpace ℝ (Fin d) := R • k iStar
   let D : ℝ := Real.exp R + (B : ℝ)
-  have hDpos : 0 < D := by
-    have : 0 < Real.exp R := Real.exp_pos R
-    have hB0 : (0 : ℕ) < B := by
-      have := Finset.card_pos.mpr hS
-      omega
-    have : (0 : ℝ) < B := by exact_mod_cast hB0
-    unfold D
-    positivity
   have hsum : (∑ j, Real.exp (inner ℝ q (k j))) = D := by
     simpa [q, D] using orthonormal_sum_exp hk iStar R
   have hstar : softmaxDist (fun j => Real.exp (inner ℝ q (k j))) iStar =
@@ -90,79 +85,29 @@ theorem orthogonal_eviction_floor (B d : ℕ) (_hd : B + 1 ≤ d)
     have : inner ℝ q (k iStar) = R := by
       simp [q, inner_smul_left, inner_self_eq_norm_sq_to_K, hk.norm_eq_one iStar]
     simp [this]
-  have hother : ∀ j, j ≠ iStar →
-      softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j = 1 / D := by
-    intro j hj
-    unfold softmaxDist
-    rw [hsum]
-    congr 1
-    have hinner : inner ℝ q (k j) = 0 := by
-      simp [q, inner_smul_left, hk.inner_eq_zero (Ne.symm hj)]
-    simp [hinner]
-  have hmpos : 0 < (S.card : ℝ) := by
-    exact_mod_cast Finset.card_pos.mpr hS
-  have hqsum : (∑ j, (if j ∈ S then 1 / (S.card : ℝ) else 0)) = 1 := by
-    rw [← Finset.sum_subset (s₁ := S) (s₂ := univ) (by simp)
-      (by intro x _ hx; simp [hx])]
-    calc
-      (∑ j ∈ S, (if j ∈ S then 1 / (S.card : ℝ) else 0))
-          = ∑ _j ∈ S, (1 / (S.card : ℝ)) := by
-        apply Finset.sum_congr rfl
-        intro j hj
-        simp [hj]
-      _ = (S.card : ℝ) * (1 / (S.card : ℝ)) := by
-        rw [Finset.sum_const, nsmul_eq_mul]
-      _ = 1 := by field_simp [hmpos.ne']
   have hp_pos : ∀ j, 0 < softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j :=
     fun j => softmaxDist_pos (fun j => Real.exp_pos _) j
   have hp_sum : (∑ j, softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j) = 1 :=
     softmaxDist_sum (fun j => Real.exp_pos _)
-  have hfilt : (Finset.univ.filter
-      (fun j => (if j ∈ S then 1 / (S.card : ℝ) else 0) ≤
-        softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j)) = univ \ S := by
-    ext j
-    constructor
-    · intro hj
-      by_contra hnot
-      have hmem : j ∈ S := by simpa using hnot
-      have hji : j ≠ iStar := by
-        intro h
-        subst h
-        exact hiStar hmem
-      have hq : (if j ∈ S then 1 / (S.card : ℝ) else 0) = 1 / (S.card : ℝ) := by simp [hmem]
-      have hp : softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j = 1 / D := hother j hji
-      have hlt : softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j <
-          (if j ∈ S then 1 / (S.card : ℝ) else 0) := by
-        rw [hp, hq]
-        apply one_div_lt_one_div_of_lt
-        · exact_mod_cast Finset.card_pos.mpr hS
-        · have hExp : 0 < Real.exp R := Real.exp_pos R
-          have hSB : (S.card : ℝ) ≤ B := by exact_mod_cast hScard
-          unfold D
-          linarith
-      exact (not_le_of_gt hlt) (by simpa using hj)
-    · intro hj
-      have hnot : j ∉ S := by simpa using hj
-      simp [hnot]
-      exact le_of_lt (hp_pos j)
-  have htv_eq : tvDist (softmaxDist (fun j => Real.exp (inner ℝ q (k j))))
-        (fun j => if j ∈ S then 1 / (S.card : ℝ) else 0) =
-      ∑ j ∈ (univ \ S), softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j := by
-    rw [tvDist_eq_pos_part hp_sum hqsum, hfilt]
-    apply Finset.sum_congr rfl
-    intro j hj
-    have hnot : j ∉ S := by simpa using hj
-    simp [hnot]
-  have hle_sum : softmaxDist (fun j => Real.exp (inner ℝ q (k j))) iStar ≤
-      ∑ j ∈ (univ \ S), softmaxDist (fun j => Real.exp (inner ℝ q (k j))) j := by
-    apply Finset.single_le_sum
-    · intro j _
-      exact le_of_lt (hp_pos j)
-    · simp [hiStar]
   refine ⟨iStar, q, hiStar, ?_, hstar, ?_⟩
   · simp [q, norm_smul, hk.norm_eq_one iStar, Real.norm_eq_abs, abs_of_pos hR]
-  · rw [htv_eq]
-    exact hle_sum
+  · intro r hr_nonneg hr_sum hr_supp
+    rw [tvDist_eq_pos_part hp_sum hr_sum]
+    have hterm : (fun i => softmaxDist (fun j => Real.exp (inner ℝ q (k j))) i - r i) iStar ≤
+        ∑ i ∈ (univ.filter (fun i =>
+          r i ≤ softmaxDist (fun j => Real.exp (inner ℝ q (k j))) i)),
+          (fun i => softmaxDist (fun j => Real.exp (inner ℝ q (k j))) i - r i) i := by
+      refine Finset.single_le_sum (s := univ.filter (fun i =>
+          r i ≤ softmaxDist (fun j => Real.exp (inner ℝ q (k j))) i))
+        (f := fun i => softmaxDist (fun j => Real.exp (inner ℝ q (k j))) i - r i)
+        (a := iStar) ?_ ?_
+      · intro j hj
+        exact sub_nonneg.mpr (Finset.mem_filter.mp hj).2
+      · apply Finset.mem_filter.mpr
+        refine ⟨Finset.mem_univ _, ?_⟩
+        rw [hr_supp iStar hiStar]
+        exact le_of_lt (hp_pos iStar)
+    simpa [hr_supp iStar hiStar] using hterm
 
 theorem orthogonal_covering_radius_floor (B d : ℕ)
     (k : Fin (B + 1) → EuclideanSpace ℝ (Fin d)) (hk : Orthonormal ℝ k)
@@ -214,4 +159,4 @@ theorem orthogonal_covering_radius_sharp (B d : ℕ)
     rw [h, norm_smul, Real.norm_eq_abs, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2),
       norm_sub_rev, hdist, half_sqrt_two_eq]
 
-end KvGap
+end TauGap

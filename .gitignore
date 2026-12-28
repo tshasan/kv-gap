@@ -25,3 +25,10 @@ paper/*.fls
 paper/*.fdb_latexmk
 .DS_Store
 experiments/results/attention/
+
+# Impute-vs-drop caches and local prompt copies
+experiments/results/impute/cache/
+experiments/results/impute/*.jsonl
+experiments/results/sparse_eval/cache/
+experiments/results/sparse_eval_v2/cache/
+experiments/results/sparse_eval_v2/fineweb_edu_long_v2.jsonl

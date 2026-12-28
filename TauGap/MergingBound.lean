@@ -1,13 +1,13 @@
-import KvGap.Basic
+import TauGap.Basic
 
 /-!
-# KvGap.MergingBound
+# TauGap.MergingBound
 
 The `tanh (R * ρ / 2)` total-variation bound for log-biased key merging, its
 sharpness, and the induced bound on attention outputs.
 -/
 
-namespace KvGap
+namespace TauGap
 
 open Finset
 open scoped BigOperators
@@ -678,4 +678,4 @@ theorem kv_log_biased_merging_output_bound_centered
 
 end Merging
 
-end KvGap
+end TauGap

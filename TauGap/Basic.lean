@@ -1,12 +1,12 @@
 import Mathlib
 
 /-!
-# KvGap.Basic
+# TauGap.Basic
 
 Softmax attention distributions over a finite key set and total-variation distance.
 -/
 
-namespace KvGap
+namespace TauGap
 
 open Finset
 open scoped BigOperators
@@ -97,4 +97,4 @@ theorem tvDist_eq_pos_part {p q : ι → ℝ} (hp : ∑ i, p i = 1)
 
 end Nonempty
 
-end KvGap
+end TauGap

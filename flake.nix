@@ -1,5 +1,5 @@
 {
-  description = "kv-gap: Lean 4 proofs and measurements for KV-cache compression";
+  description = "taugap: Lean 4 proofs and measurements for KV-cache compression";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -61,10 +61,12 @@
           fi
         fi
 
-        echo "kv-gap dev shell (jobs=$(nproc))"
+        echo "taugap dev shell (jobs=$(nproc))"
         echo "  verify:  nix run .#verify   (Lean build + audit + Python checks)"
         echo "  bench:   nix run .#bench"
         echo "  replay:  nix run .#replay -- --input experiments/results/attention/gpt2_512/gpt2 --workers $(nproc)"
+        echo "  stop:    nix run .#stop"
+        echo "  ceiling: nix run .#ceiling"
         echo "  paper:   nix run .#paper"
         echo "  demo:    nix run .#demo"
       '';
@@ -72,7 +74,7 @@
       verify =
         pkgs:
         pkgs.writeShellApplication {
-          name = "kv-gap-verify";
+          name = "taugap-verify";
           runtimeInputs = basePackages pkgs;
           text = ''
             set -euo pipefail
@@ -95,7 +97,7 @@
       bench =
         pkgs:
         pkgs.writeShellApplication {
-          name = "kv-gap-bench";
+          name = "taugap-bench";
           runtimeInputs = [
             (pythonFor pkgs)
             pkgs.coreutils
@@ -111,7 +113,7 @@
       replay =
         pkgs:
         pkgs.writeShellApplication {
-          name = "kv-gap-replay";
+          name = "taugap-replay";
           runtimeInputs = [
             (pythonFor pkgs)
             pkgs.coreutils
@@ -154,10 +156,77 @@
           '';
         };
 
+      stop =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "taugap-stop";
+          runtimeInputs = [
+            (pythonFor pkgs)
+            pkgs.coreutils
+            pkgs.bash
+          ];
+          text = ''
+            set -euo pipefail
+            cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+            py=".venv/bin/python"
+            if [ ! -x "$py" ]; then
+              py="python3"
+            fi
+
+            args=("$@")
+            has_workers=0
+            for ((i = 0; i < ''${#args[@]}; i++)); do
+              if [ "''${args[$i]}" = "--workers" ]; then
+                has_workers=1
+              fi
+            done
+            if [ "$has_workers" -eq 0 ]; then
+              args=(--workers "''${WORKERS:-$(nproc)}" "''${args[@]}")
+            fi
+
+            exec "$py" experiments/stop_attention.py "''${args[@]}"
+          '';
+        };
+
+      ceiling =
+        pkgs:
+        pkgs.writeShellApplication {
+          name = "taugap-ceiling";
+          runtimeInputs = [
+            (pythonFor pkgs)
+            pkgs.coreutils
+            pkgs.findutils
+            pkgs.bash
+          ];
+          text = ''
+            set -euo pipefail
+            cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+
+            py=".venv/bin/python"
+            if [ ! -x "$py" ]; then
+              py="python3"
+            fi
+
+            args=("$@")
+            device="auto"
+            for ((i = 0; i < ''${#args[@]}; i++)); do
+              if [ "''${args[$i]}" = "--device" ] && [ $((i + 1)) -lt ''${#args[@]} ]; then
+                device="''${args[$((i + 1))]}"
+              fi
+            done
+
+            if [ "$device" = "cpu" ] || [ "$py" = "python3" ]; then
+              exec "$py" experiments/ceiling_slots.py "''${args[@]}"
+            fi
+            exec experiments/gpu_env.sh "$py" experiments/ceiling_slots.py "''${args[@]}"
+          '';
+        };
+
       paper =
         pkgs:
         pkgs.writeShellApplication {
-          name = "kv-gap-paper";
+          name = "taugap-paper";
           runtimeInputs = [
             pkgs.tectonic
             pkgs.coreutils
@@ -173,7 +242,7 @@
       demo =
         pkgs:
         pkgs.writeShellApplication {
-          name = "kv-gap-demo";
+          name = "taugap-demo";
           runtimeInputs = [
             (pythonFor pkgs)
             pkgs.coreutils
@@ -189,7 +258,7 @@
       collect =
         pkgs:
         pkgs.writeShellApplication {
-          name = "kv-gap-collect";
+          name = "taugap-collect";
           runtimeInputs = [
             pkgs.bash
             pkgs.coreutils
@@ -201,6 +270,7 @@
           text = ''
             set -euo pipefail
             cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+            export HF_HOME="''${HF_HOME:-$HOME/.cache/huggingface}"
             if [ ! -x .venv/bin/python ]; then
               echo "create .venv first:" >&2
               echo "  uv venv --python 3.12 .venv" >&2
@@ -214,7 +284,7 @@
 
       pythonCheck =
         pkgs:
-        pkgs.runCommand "kv-gap-python-witnesses"
+        pkgs.runCommand "taugap-python-witnesses"
           {
             nativeBuildInputs = [ (pythonFor pkgs) ];
             PYTHONDONTWRITEBYTECODE = "1";
@@ -239,6 +309,8 @@
           p = paper pkgs;
           d = demo pkgs;
           c = collect pkgs;
+          s = stop pkgs;
+          ce = ceiling pkgs;
           pc = pythonCheck pkgs;
         in
         {
@@ -249,6 +321,8 @@
           paper = p;
           demo = d;
           collect = c;
+          stop = s;
+          ceiling = ce;
           python-witnesses = pc;
         };
     in
@@ -293,13 +367,15 @@
           };
         in
         {
-          default = app "Lean build, axiom audit, and Python witness checks" "${p.verify}/bin/kv-gap-verify";
-          verify = app "Lean build, axiom audit, and Python witness checks" "${p.verify}/bin/kv-gap-verify";
-          bench = app "Run the synthetic certified-KV benchmark" "${p.bench}/bin/kv-gap-bench";
-          replay = app "Replay eviction/merging on collected attention" "${p.replay}/bin/kv-gap-replay";
-          paper = app "Build paper/main.pdf with tectonic" "${p.paper}/bin/kv-gap-paper";
-          demo = app "Serve demo/index.html on localhost" "${p.demo}/bin/kv-gap-demo";
-          collect = app "Collect GPT-2 attention with the local CUDA venv" "${p.collect}/bin/kv-gap-collect";
+          default = app "Lean build, axiom audit, and Python witness checks" "${p.verify}/bin/taugap-verify";
+          verify = app "Lean build, axiom audit, and Python witness checks" "${p.verify}/bin/taugap-verify";
+          bench = app "Run the synthetic certified-KV benchmark" "${p.bench}/bin/taugap-bench";
+          replay = app "Replay eviction/merging on collected attention" "${p.replay}/bin/taugap-replay";
+          paper = app "Build paper/main.pdf with tectonic" "${p.paper}/bin/taugap-paper";
+          demo = app "Serve demo/index.html on localhost" "${p.demo}/bin/taugap-demo";
+          collect = app "Collect GPT-2 attention with the local CUDA venv" "${p.collect}/bin/taugap-collect";
+          stop = app "Run P-STOP adaptive KV fetch benchmark (uses all CPU threads by default)" "${p.stop}/bin/taugap-stop";
+          ceiling = app "Run P0b learned-slot empirical ceiling experiment" "${p.ceiling}/bin/taugap-ceiling";
         }
       );
 
@@ -310,7 +386,7 @@
       formatter = forAllSystems (
         pkgs:
         pkgs.writeShellApplication {
-          name = "kv-gap-nixfmt";
+          name = "taugap-nixfmt";
           runtimeInputs = [
             pkgs.nixfmt
             pkgs.git

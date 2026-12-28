@@ -1,13 +1,13 @@
-import KvGap.Basic
+import TauGap.Basic
 
 /-!
-# KvGap.EvictionTrap
+# TauGap.EvictionTrap
 
 Worst-case counterexamples for cumulative-attention eviction and for merging
 duplicate keys without the `log |C_c|` count bias.
 -/
 
-namespace KvGap
+namespace TauGap
 
 open Finset
 open scoped BigOperators
@@ -127,9 +127,14 @@ theorem naive_merging_zero_radius_gap_sqrt (m : ℕ) (hm : 1 ≤ m) :
   field_simp [hs.ne']
   nlinarith [hs2]
 
-theorem naive_merging_bias_fixes_gap (m : ℕ) (_hm : 1 ≤ m) (Δ : ℝ) :
+theorem naive_merging_bias_fixes_gap (m : ℕ) (hm : 1 ≤ m) (Δ : ℝ) :
     tvDist (softmaxDist (![(m : ℝ), Real.exp Δ] : Fin 2 → ℝ))
-      (softmaxDist (![(m : ℝ), Real.exp Δ] : Fin 2 → ℝ)) = 0 := by
+      (softmaxDist
+        (![Real.exp (0 + Real.log (m : ℝ)), Real.exp Δ] : Fin 2 → ℝ)) = 0 := by
+  have hm0 : (0 : ℝ) < m := by exact_mod_cast (lt_of_lt_of_le Nat.zero_lt_one hm)
+  have hbias : Real.exp (0 + Real.log (m : ℝ)) = (m : ℝ) := by
+    rw [zero_add, Real.exp_log hm0]
+  rw [hbias]
   unfold tvDist
   simp
 
@@ -158,6 +163,7 @@ theorem heavy_hitter_eviction_trap (B d : ℕ) (hB : 2 ≤ B) (hd : 2 ≤ d)
   let v : Fin (B + 1) → EuclideanSpace ℝ (Fin d) :=
     fun i => if i = 0 then e0 else -e0
   let p : Fin (B + 1) → ℝ := softmaxDist (fun i => Real.exp (inner ℝ qFinal (k i)))
+  -- Masked softmax on the retained set `{1, ..., B}`: zero on key `0`, `1 / B` elsewhere.
   let qev : Fin (B + 1) → ℝ := fun i => if i = 0 then 0 else 1 / (B : ℝ)
   have hBpos : (0 : ℝ) < B := by exact_mod_cast (lt_of_lt_of_le (by norm_num) hB)
   have hA : ε * A = (1 - ε) * (B : ℝ) := by
@@ -348,4 +354,4 @@ theorem heavy_hitter_eviction_trap (B d : ℕ) (hB : 2 ≤ B) (hd : 2 ≤ d)
   · change 2 * (1 - ε) < ‖(∑ i, p i • v i) - (∑ i, qev i • v i)‖
     exact houtgt
 
-end KvGap
+end TauGap
