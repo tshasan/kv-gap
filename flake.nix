@@ -223,19 +223,39 @@
           '';
         };
 
+      paperTeX = pkgs: pkgs.texliveMedium.withPackages (ps: [
+        ps.acmart
+        ps.comment
+        ps.enumitem
+        ps.environ
+        ps.framed
+        ps.hyperxmp
+        ps.ifmtarg
+        ps.inconsolata
+        ps.libertine
+        ps.ncctools
+        ps.newtx
+        ps.pbalance
+        ps.preprint
+        ps.totpages
+        ps.upquote
+        ps.zref
+      ]);
+
       paper =
         pkgs:
         pkgs.writeShellApplication {
           name = "taugap-paper";
           runtimeInputs = [
-            pkgs.tectonic
+            (paperTeX pkgs)
             pkgs.coreutils
             pkgs.bash
+            pkgs.git
           ];
           text = ''
             set -euo pipefail
             cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-            tectonic --keep-logs paper/main.tex
+            latexmk -cd -pdf -interaction=nonstopmode -halt-on-error paper/main.tex
           '';
         };
 
@@ -330,10 +350,13 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = (basePackages pkgs) ++ [
-            pkgs.tectonic
             pkgs.nixfmt
+            (paperTeX pkgs)
           ];
           shellHook = shellHook pkgs;
+        };
+        paper = pkgs.mkShell {
+          packages = [ (paperTeX pkgs) ];
         };
         ml = pkgs.mkShell {
           packages = [
@@ -371,7 +394,7 @@
           verify = app "Lean build, axiom audit, and Python witness checks" "${p.verify}/bin/taugap-verify";
           bench = app "Run the synthetic certified-KV benchmark" "${p.bench}/bin/taugap-bench";
           replay = app "Replay eviction/merging on collected attention" "${p.replay}/bin/taugap-replay";
-          paper = app "Build paper/main.pdf with tectonic" "${p.paper}/bin/taugap-paper";
+          paper = app "Build paper/main.pdf with acmart and latexmk" "${p.paper}/bin/taugap-paper";
           demo = app "Serve demo/index.html on localhost" "${p.demo}/bin/taugap-demo";
           collect = app "Collect GPT-2 attention with the local CUDA venv" "${p.collect}/bin/taugap-collect";
           stop = app "Run P-STOP adaptive KV fetch benchmark (uses all CPU threads by default)" "${p.stop}/bin/taugap-stop";
